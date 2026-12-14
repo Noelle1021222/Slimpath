@@ -1,14 +1,19 @@
 // Data layer backed by Supabase (Postgres + Auth + Storage).
 // The vendored UMD bundle (vendor/supabase.js) exposes `window.supabase`.
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
-import { CHECKLIST, todayISO } from './program.js';
+import { CHECKLIST, todayISO, summariseEntry } from './program.js';
+import { STORAGE_MODE } from './mode.js';
+import { localApi, LOCAL_SESSION } from './local-store.js';
+
+export const isLocal = STORAGE_MODE === 'local';
 
 const BUCKET = 'meal-photos';
 const SIGNED_URL_TTL = 60 * 60 * 6; // 6 hours
 
-export const isConfigured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
+const cloudConfigured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
+export const isConfigured = isLocal || cloudConfigured;
 
-export const sb = isConfigured
+export const sb = !isLocal && cloudConfigured
   ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
       auth: { flowType: 'pkce', persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
     })
@@ -27,24 +32,6 @@ async function uid() {
   return id;
 }
 
-const num = (v) => (v === '' || v === null || v === undefined || Number.isNaN(Number(v)) ? null : Number(v));
-
-/** Mirror the headline metrics of a journal into queryable columns. */
-function summarise(data, items) {
-  const checklist = data.checklist || {};
-  return {
-    weight: num(data.weight),
-    body_fat: num(data.bodyFat),
-    water_glasses: num(data.water),
-    sleep_hours: num(data.sleep),
-    mood: data.mood || null,
-    exercise_kcal: num(data.exerciseKcal),
-    relax_mins: num(data.relaxMins),
-    checklist_done: items.filter((c) => checklist[c.id]).length,
-    checklist_total: items.length,
-  };
-}
-
 async function withSignedUrls(photos) {
   if (!photos.length) return photos;
   const signed = unwrap(await sb.storage.from(BUCKET).createSignedUrls(photos.map((p) => p.path), SIGNED_URL_TTL));
@@ -54,7 +41,7 @@ async function withSignedUrls(photos) {
 
 const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 
-export const api = {
+const cloudApi = {
   async settings() {
     const id = await uid();
     const row = unwrap(await sb.from('profiles').select('settings').eq('user_id', id).maybeSingle());
@@ -64,7 +51,7 @@ export const api = {
   /** Merge a patch into the settings; a `null` value removes that key. */
   async saveSettings(patch) {
     const id = await uid();
-    const current = await api.settings();
+    const current = await cloudApi.settings();
     const next = { ...current };
     for (const [k, v] of Object.entries(patch)) {
       if (v === null) delete next[k];
@@ -112,7 +99,7 @@ export const api = {
   /** `items` is the checklist that applies to this day (it differs per phase). */
   async saveEntry(date, data, items = CHECKLIST) {
     const id = await uid();
-    unwrap(await sb.from('entries').upsert({ user_id: id, date, data, ...summarise(data, items), updated_at: new Date().toISOString() }));
+    unwrap(await sb.from('entries').upsert({ user_id: id, date, data, ...summariseEntry(data, items), updated_at: new Date().toISOString() }));
   },
 
   async uploadPhoto(date, meal, blob) {
@@ -142,7 +129,7 @@ export const api = {
   async exportAll() {
     const id = await uid();
     const [settings, entries, photos] = await Promise.all([
-      api.settings(),
+      cloudApi.settings(),
       sb.from('entries').select('date, data, updated_at').eq('user_id', id).order('date').then(unwrap),
       sb.from('photos').select('id, date, meal, path, created_at').eq('user_id', id).order('id').then(unwrap),
     ]);
@@ -159,10 +146,12 @@ export const api = {
   },
 };
 
+export const api = isLocal ? localApi : cloudApi;
+
 // ---------- auth ----------
 const redirectTo = () => `${location.origin}${location.pathname}`;
 
-export const auth = {
+const cloudAuth = {
   async session() {
     const { data } = await sb.auth.getSession();
     return data.session;
@@ -186,3 +175,17 @@ export const auth = {
     await sb.auth.signOut();
   },
 };
+
+// Local mode has no accounts: a fixed session that never changes.
+const localAuth = {
+  async session() {
+    return LOCAL_SESSION;
+  },
+  onChange(cb) {
+    setTimeout(() => cb('INITIAL_SESSION', LOCAL_SESSION), 0);
+    return { data: { subscription: { unsubscribe() {} } } };
+  },
+  async signOut() {},
+};
+
+export const auth = isLocal ? localAuth : cloudAuth;

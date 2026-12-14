@@ -140,6 +140,10 @@ export const JOY_KINDS = [
   { id: 'being', label: '存在的快樂', hint: '安靜坐一會兒，享受當下。' },
 ];
 
+// 給自己的小事: what I did for myself today, what I appreciate in myself, one small thing for tomorrow.
+export const SELF_CARE_FIELDS = ['didForMe', 'appreciate', 'smallThing'];
+export const emptySelfCare = () => Object.fromEntries(SELF_CARE_FIELDS.map((k) => [k, '']));
+
 export const emptyReflection = () => Object.fromEntries(REFLECTION_FIELDS.map((k) => [k, '']));
 export const emptyJoy = () => Object.fromEntries(JOY_KINDS.map((k) => [k.id, { felt: false, note: '' }]));
 
@@ -147,6 +151,12 @@ const str = (v) => (typeof v === 'string' ? v : '');
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 /** Fill missing/partial reflection fields; anything that is not a string becomes ''. */
+/** Fill missing/partial 給自己的小事 fields; anything that is not a string becomes ''. */
+export function normalizeSelfCare(c) {
+  const src = isObj(c) ? c : {};
+  return Object.fromEntries(SELF_CARE_FIELDS.map((k) => [k, str(src[k])]));
+}
+
 export function normalizeReflection(r) {
   const src = isObj(r) ? r : {};
   return Object.fromEntries(REFLECTION_FIELDS.map((k) => [k, str(src[k])]));
@@ -194,6 +204,7 @@ export function emptyEntry() {
     bodyFat: '',
     tomorrow: '',
     reflection: emptyReflection(),
+    selfCare: emptySelfCare(),
     joy: emptyJoy(),
   };
 }
@@ -215,8 +226,27 @@ export function normalizeEntry(data) {
     };
   }
   out.reflection = normalizeReflection(data.reflection);
+  out.selfCare = normalizeSelfCare(data.selfCare);
   out.joy = normalizeJoy(data.joy);
   return out;
+}
+
+const numOrNull = (v) => (v === '' || v === null || v === undefined || Number.isNaN(Number(v)) ? null : Number(v));
+
+/** Headline metrics of a journal (mirrored into queryable columns / summary rows). */
+export function summariseEntry(data, items = CHECKLIST) {
+  const checklist = data.checklist || {};
+  return {
+    weight: numOrNull(data.weight),
+    body_fat: numOrNull(data.bodyFat),
+    water_glasses: numOrNull(data.water),
+    sleep_hours: numOrNull(data.sleep),
+    mood: data.mood || null,
+    exercise_kcal: numOrNull(data.exerciseKcal),
+    relax_mins: numOrNull(data.relaxMins),
+    checklist_done: items.filter((c) => checklist[c.id]).length,
+    checklist_total: items.length,
+  };
 }
 
 // ---------- dates (always local calendar days, ISO YYYY-MM-DD) ----------
