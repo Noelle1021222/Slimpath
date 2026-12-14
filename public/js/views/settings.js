@@ -1,5 +1,5 @@
 // Settings: profile, reschedule, export, reset.
-import { api, auth } from '../api.js';
+import { api, auth, isLocal } from '../api.js';
 import { $, esc, toast, revealOnScroll } from '../ui.js';
 import { icon } from '../icons.js';
 import { schedule, formatLong } from '../program.js';
@@ -44,13 +44,20 @@ export async function renderSettings(main, state) {
       </form>
 
       <div class="sheet" data-reveal>
+        ${isLocal ? `
+        <header class="block-head"><p class="eyebrow">Data</p><h2 class="h2">資料</h2></header>
+        <p class="account-email">${icon.sparkle(16)}<span>本機模式</span></p>
+        <p class="muted small">紀錄和照片只存在這個瀏覽器裡，不會上傳，也不會在其他裝置出現。清除瀏覽器的網站資料會一起刪掉，記得不時匯出備份。</p>
+        <div class="btn-row">
+          <button class="btn btn-ghost" type="button" id="exportBtn">${icon.download(18)}<span>匯出備份（JSON）</span></button>
+        </div>` : `
         <header class="block-head"><p class="eyebrow">Account</p><h2 class="h2">帳號與資料</h2></header>
         <p class="account-email">${icon.sparkle(16)}<span>${esc(state.session?.user?.email || '')}</span></p>
         <p class="muted small">紀錄與照片都存在你的 Supabase 雲端資料庫，只有登入這個帳號才看得到。</p>
         <div class="btn-row">
           <button class="btn btn-ghost" type="button" id="exportBtn">${icon.download(18)}<span>匯出 JSON</span></button>
           <button class="btn btn-ghost" type="button" id="signOutBtn">登出</button>
-        </div>
+        </div>`}
         <hr class="rule" />
         <button class="btn btn-danger" type="button" id="resetBtn">重設計畫</button>
         <p class="muted small">重設只會清除開始日，已記錄的每日資料仍保留在資料庫中。</p>
@@ -72,7 +79,7 @@ export async function renderSettings(main, state) {
   });
 
   $('#exportBtn', main).addEventListener('click', () => api.exportAll().catch((err) => toast(err.message, 'error')));
-  $('#signOutBtn', main).addEventListener('click', async () => {
+  $('#signOutBtn', main)?.addEventListener('click', async () => {
     await auth.signOut();
     location.hash = '#/';
   });

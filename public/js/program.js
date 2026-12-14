@@ -231,6 +231,24 @@ export function normalizeEntry(data) {
   return out;
 }
 
+const numOrNull = (v) => (v === '' || v === null || v === undefined || Number.isNaN(Number(v)) ? null : Number(v));
+
+/** Headline metrics of a journal (mirrored into queryable columns / summary rows). */
+export function summariseEntry(data, items = CHECKLIST) {
+  const checklist = data.checklist || {};
+  return {
+    weight: numOrNull(data.weight),
+    body_fat: numOrNull(data.bodyFat),
+    water_glasses: numOrNull(data.water),
+    sleep_hours: numOrNull(data.sleep),
+    mood: data.mood || null,
+    exercise_kcal: numOrNull(data.exerciseKcal),
+    relax_mins: numOrNull(data.relaxMins),
+    checklist_done: items.filter((c) => checklist[c.id]).length,
+    checklist_total: items.length,
+  };
+}
+
 // ---------- dates (always local calendar days, ISO YYYY-MM-DD) ----------
 
 export function iso(d) {
