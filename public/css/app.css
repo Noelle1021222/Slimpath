@@ -989,3 +989,103 @@ main:focus { outline: none; }
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
   [data-reveal] { opacity: 1; transform: none; }
 }
+
+/* ---------- simplified meal card: photo first, one line, three quick checks ---------- */
+.meal > .photos { margin-top: 14px; }
+.meal-note { display: block; margin-top: 12px; }
+.meal-note input {
+  width: 100%; height: 46px; padding: 0 16px; border-radius: 12px;
+  border: 1px solid var(--line-2); background: var(--card-2); color: var(--ink);
+  font: 400 16px/1 var(--sans); transition: border-color 0.3s var(--ease), box-shadow 0.3s var(--ease);
+}
+.meal-note input::placeholder { color: var(--ink-3); }
+.meal-note input:focus { outline: none; border-color: var(--pen); box-shadow: 0 0 0 4px var(--pen-soft); background: var(--card); }
+
+.quick-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 8px; margin-top: 12px; }
+.quick {
+  position: relative; display: grid; justify-items: center; align-content: center; gap: 6px; min-height: 88px; padding: 12px 6px 10px;
+  border-radius: 16px; border: 1px solid var(--line); background: var(--card); color: var(--ink-2);
+  font-size: 13.5px; line-height: 1.25; text-align: center;
+  transition: background 0.3s var(--ease), border-color 0.3s var(--ease), color 0.3s;
+}
+.quick-art { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: var(--card-2); transition: transform 0.45s var(--spring); }
+.quick-art .art { width: 28px; height: 28px; }
+.quick-tick { position: absolute; top: 8px; right: 8px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--line); color: transparent; transition: all 0.35s var(--spring); }
+.quick-tick .ico { width: 12px; height: 12px; stroke-width: 3; }
+.quick:hover { border-color: color-mix(in oklab, var(--stable) 50%, transparent); }
+.quick.is-on { background: color-mix(in oklab, var(--stable) 12%, var(--card)); border-color: color-mix(in oklab, var(--stable) 55%, transparent); color: var(--ink); }
+.quick.is-on .quick-art { transform: scale(1.08); background: var(--card); }
+.quick.is-on .quick-tick { background: var(--stable); border-color: var(--stable); color: #fff; }
+
+.meal-more { margin-top: 14px; border-top: 1px dashed var(--line); padding-top: 4px; }
+.meal-more > summary {
+  display: inline-flex; align-items: center; gap: 6px; padding: 10px 0; cursor: pointer; list-style: none;
+  font-size: 13px; color: var(--ink-3); letter-spacing: 0.04em;
+}
+.meal-more > summary::-webkit-details-marker { display: none; }
+.meal-more > summary::before { content: '+'; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--line); font-size: 13px; line-height: 1; transition: transform 0.3s var(--ease); }
+.meal-more[open] > summary::before { transform: rotate(45deg); }
+.meal-more > summary:hover { color: var(--ink); }
+.meal-more > .group:first-of-type { margin-top: 6px; }
+
+/* ---------- Claude estimate ---------- */
+.ai-slot:empty { display: none; }
+.ai-slot { margin-top: 12px; }
+.ai-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-size: 14px; color: var(--ink-2); }
+.ai-line .ico, .ai-head .ico { width: 16px; height: 16px; color: var(--pen); flex-shrink: 0; }
+.ai-line .link-btn { display: inline-flex; align-items: center; gap: 6px; }
+.ai-line.is-error { color: var(--danger); }
+.ai-line.is-error .ico { color: var(--danger); }
+.ai-line.is-busy .ico { animation: ai-spin 1.6s var(--ease) infinite; }
+.ai-line.is-busy span { background: linear-gradient(90deg, var(--ink-3) 20%, var(--ink) 50%, var(--ink-3) 80%); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: ai-shimmer 1.8s linear infinite; }
+@keyframes ai-spin { to { transform: rotate(360deg) scale(1); } 50% { transform: rotate(180deg) scale(1.25); } }
+@keyframes ai-shimmer { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .ai-line.is-busy .ico, .ai-line.is-busy span { animation: none; color: var(--ink-2); } }
+
+.ai-card {
+  padding: 14px 16px 12px; border-radius: var(--r-sm);
+  background: color-mix(in oklab, var(--pen) 6%, var(--card)); border: 1px solid color-mix(in oklab, var(--pen) 22%, transparent);
+  animation: ai-in 0.5s var(--ease);
+}
+.ai-card.is-applied { background: var(--card-2); border-color: var(--line-2); }
+@keyframes ai-in { from { opacity: 0; transform: translateY(6px); } }
+.ai-head { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; row-gap: 2px; margin: 0; font-size: 13px; color: var(--ink-2); letter-spacing: 0.04em; }
+.ai-head > span { white-space: nowrap; }
+.ai-head b { margin-left: auto; font: 400 26px/1 var(--latin); color: var(--ink); letter-spacing: 0; white-space: nowrap; }
+.ai-head small { flex-basis: 100%; text-align: right; color: var(--ink-3); font-size: 12px; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.ai-summary { margin: 8px 0 0; font-size: 15px; color: var(--ink); }
+.ai-items { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 2px; font-size: 13px; }
+.ai-items li { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto; gap: 8px; align-items: baseline; padding: 4px 0; border-bottom: 1px dotted var(--line); }
+.ai-items li:last-child { border-bottom: 0; }
+.ai-items small { color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-items b { font: 400 16px/1 var(--latin); font-variant-numeric: tabular-nums; }
+.ai-flags { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; }
+.ai-flag { padding: 3px 10px; border-radius: 999px; font-size: 12px; background: color-mix(in oklab, var(--stable) 14%, transparent); color: color-mix(in oklab, var(--stable) 70%, var(--ink)); }
+.ai-tip { margin: 10px 0 0; font-size: 13.5px; color: var(--ink-2); }
+.ai-tip::before { content: '✦ '; color: var(--moon); }
+.ai-actions { display: flex; align-items: center; gap: 16px; margin-top: 12px; }
+.btn-sm { min-height: 38px; padding: 0 16px; font-size: 14px; }
+.ai-done { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--good); }
+.ai-done .ico { width: 14px; height: 14px; }
+.ai-fine { margin: 8px 0 0; font-size: 11.5px; color: var(--ink-3); }
+
+/* ---------- 今天吃到的顏色 ---------- */
+.day-colors { margin-top: 16px; padding: 18px 20px; }
+.day-colors-head { display: flex; align-items: end; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.day-colors-head .eyebrow { margin: 0 0 2px; }
+.day-colors-head .h3 { margin: 0; }
+.day-colors-count { font-size: 13px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.color-row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.color-pick { display: grid; justify-items: center; gap: 6px; padding: 10px 0 8px; border-radius: 14px; border: 1px solid transparent; font-size: 12px; color: var(--ink-3); transition: all 0.3s var(--ease); }
+.color-pick i { width: 30px; height: 30px; border-radius: 50%; background: var(--sw); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12); opacity: 0.32; transform: scale(0.82); transition: all 0.4s var(--spring); }
+.color-pick:hover i { opacity: 0.6; }
+.color-pick[aria-pressed='true'] { color: var(--ink); background: var(--card-2); border-color: var(--line-2); }
+.color-pick[aria-pressed='true'] i { opacity: 1; transform: scale(1); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12), 0 0 0 3px var(--card), 0 0 0 4.5px var(--sw); }
+
+/* ---------- settings: AI ---------- */
+.ai-settings .field { margin-top: 14px; border: 0; padding: 0; }
+.ai-settings .seg { display: grid; grid-auto-flow: row; width: 100%; border-radius: 16px; }
+.ai-settings .seg span { border-radius: 12px; display: flex; justify-content: space-between; gap: 12px; }
+.ai-settings .seg small { color: var(--ink-3); }
+.check-line { display: flex; align-items: center; gap: 10px; margin: 16px 0 4px; font-size: 14px; color: var(--ink-2); cursor: pointer; }
+.check-line input { width: 18px; height: 18px; accent-color: var(--ink); }

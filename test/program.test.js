@@ -86,3 +86,19 @@ test('checklist depends on phase', () => {
   assert.equal(checklistScore(e, ADAPT_CHECKLIST), 2 / 12);
   assert.equal(checklistScore(e, CHECKLIST), 0);
 });
+
+test('simplified meal fields: old entries gain defaults, day colours feed 五蔬', () => {
+  const old = normalizeEntry({ meals: { lunch: { kcal: '450', veg: { green: 1 } } } });
+  assert.equal(old.meals.lunch.kcal, '450');
+  assert.equal(old.meals.lunch.veg.green, 1); // detailed data kept
+  assert.equal(old.meals.lunch.vegOk, false);
+  assert.equal(old.meals.lunch.note, '');
+  assert.equal(old.meals.lunch.ai, null);
+  assert.deepEqual(old.colors, []);
+
+  const e = normalizeEntry({ colors: ['green', 'red', 'nope', 'red', 'yellow', 'purple'] });
+  assert.deepEqual(e.colors, ['green', 'red', 'yellow', 'purple']);
+  assert.equal(derivedChecks(e, []).veg5, false);
+  e.meals.dinner.veg.white = 0.5; // a detailed stepper still counts as a colour
+  assert.equal(derivedChecks(e, []).veg5, true);
+});

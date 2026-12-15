@@ -181,7 +181,11 @@ export function emptyMeal(defaultTime = '') {
     oils: Object.fromEntries(OILS.map((o) => [o.id, 0])),
     starch: false,
     kcal: '',
-    note: '',
+    note: '', // 這餐吃了什麼 (one line, works with phone dictation)
+    vegOk: false, // 蔬菜有雙手捧起的量
+    proteinOk: false, // 蛋白質一手掌
+    fatOk: false, // 有好油
+    ai: null, // last Claude estimate for this meal (suggestion only)
   };
 }
 
@@ -198,6 +202,7 @@ export function emptyEntry() {
     bedtime: '',
     water: 0,
     mood: null,
+    colors: [], // 今天吃到的蔬果顏色 (once a day, for 五蔬)
     relaxMins: '',
     exerciseKcal: '',
     weight: '',
@@ -225,6 +230,8 @@ export function normalizeEntry(data) {
       protein: Array.isArray(m.protein) ? m.protein : [],
     };
   }
+  const colorIds = VEG_COLORS.map((c) => c.id);
+  out.colors = Array.isArray(data.colors) ? [...new Set(data.colors.filter((c) => colorIds.includes(c)))] : [];
   out.reflection = normalizeReflection(data.reflection);
   out.selfCare = normalizeSelfCare(data.selfCare);
   out.joy = normalizeJoy(data.joy);
@@ -364,7 +371,7 @@ export function inBedBy23(bedtime) {
 /** Facts that can tick checklist items automatically. */
 export function derivedChecks(entry, photos, { weight } = {}) {
   const meals = ['breakfast', 'lunch', 'dinner'];
-  const colors = new Set();
+  const colors = new Set(entry.colors || []);
   for (const k of [...meals, 'snack']) {
     const veg = entry.meals[k]?.veg || {};
     for (const [c, n] of Object.entries(veg)) if (n > 0) colors.add(c);

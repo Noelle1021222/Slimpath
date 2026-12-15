@@ -58,6 +58,22 @@
 
 切換後重新部署即可。兩種模式的資料不互通：切回雲端時，本機模式期間的紀錄不會自動搬過去。
 
+## AI 照片估熱量（選用）
+
+在「設定 › 照片估熱量」貼上自己的 Claude API 金鑰（在 Claude Console 建立）。上傳餐點照片後，Claude 會估算熱量、份量和三個快速勾選項，按「填入這些」才會寫進日誌。
+
+- 金鑰只存在這台裝置瀏覽器的 localStorage，不會寫入日誌、備份檔、Supabase 或這個 repo。
+- 瀏覽器直接呼叫 Anthropic API（`public/vendor/anthropic.js`：`@anthropic-ai/sdk` 1.21.0 用 esbuild 打包成 ESM，只在第一次估算時載入）。
+- 預設模型 `claude-opus-5-5`（effort `low`，並開啟伺服器端 `fallbacks: "default"`，被安全分類器拒絕時自動改用備援模型）；可在設定改用 `claude-haiku-5-5`。
+- 輸出用 JSON schema 結構化（`output_config.format`），程式在 `public/js/ai.js`。
+
+重新打包 SDK：
+
+```bash
+npm i @anthropic-ai/sdk@1.21.0 esbuild && echo "export { default } from '@anthropic-ai/sdk';" > entry.js
+npx esbuild entry.js --bundle --format=esm --minify --target=es2020 --platform=browser --outfile=public/vendor/anthropic.js
+```
+
 ## 本機開發
 
 ```bash
