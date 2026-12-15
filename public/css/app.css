@@ -668,7 +668,7 @@ main:focus { outline: none; }
 .mood[aria-checked='true'] .face { transform: scale(1.16); }
 
 /* numbers */
-.numbers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.numbers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
 .num-card { display: grid; gap: 6px; padding: 18px 20px; cursor: text; transition: box-shadow 0.3s; }
 .num-card:focus-within { box-shadow: 0 0 0 2px var(--pen), var(--shadow); }
 .num-label { font-size: 13px; color: var(--ink-2); letter-spacing: 0.06em; }
@@ -814,7 +814,7 @@ main:focus { outline: none; }
 @media (max-width: 1080px) {
   .day-layout { grid-template-columns: minmax(0, 1fr); }
   .day-aside { position: static; grid-template-columns: 1fr 1fr; }
-  .numbers { grid-template-columns: repeat(2, 1fr); }
+  .numbers { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 760px) {
   .day-title-row { align-items: flex-start; }
@@ -831,10 +831,10 @@ main:focus { outline: none; }
   .save-pill { right: 50%; transform: translateX(50%); bottom: calc(96px + env(safe-area-inset-bottom)); }
   .meal-title em { display: none; }
   .meal-head { flex-wrap: wrap; gap: 10px; }
-  .meal-title { flex-basis: 100%; }
+  .meal-head .meal-kcal { margin-right: 0; }
   .meal-time { flex: 1; min-width: 0; }
   .meal-time input { width: 100%; }
-  .meal-head .icon-btn.subtle { position: absolute; top: 14px; right: 14px; }
+  .meal-head .icon-btn.subtle { margin-right: -6px; }
   .day-meta-line { font-size: 16px; }
 }
 @media (max-width: 480px) {
@@ -1017,16 +1017,9 @@ main:focus { outline: none; }
 .quick.is-on .quick-art { transform: scale(1.08); background: var(--card); }
 .quick.is-on .quick-tick { background: var(--stable); border-color: var(--stable); color: #fff; }
 
-.meal-more { margin-top: 14px; border-top: 1px dashed var(--line); padding-top: 4px; }
-.meal-more > summary {
   display: inline-flex; align-items: center; gap: 6px; padding: 10px 0; cursor: pointer; list-style: none;
   font-size: 13px; color: var(--ink-3); letter-spacing: 0.04em;
 }
-.meal-more > summary::-webkit-details-marker { display: none; }
-.meal-more > summary::before { content: '+'; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--line); font-size: 13px; line-height: 1; transition: transform 0.3s var(--ease); }
-.meal-more[open] > summary::before { transform: rotate(45deg); }
-.meal-more > summary:hover { color: var(--ink); }
-.meal-more > .group:first-of-type { margin-top: 6px; }
 
 /* ---------- Claude estimate ---------- */
 .ai-slot:empty { display: none; }
@@ -1068,19 +1061,6 @@ main:focus { outline: none; }
 .ai-done { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--good); }
 .ai-done .ico { width: 14px; height: 14px; }
 .ai-fine { margin: 8px 0 0; font-size: 11.5px; color: var(--ink-3); }
-
-/* ---------- 今天吃到的顏色 ---------- */
-.day-colors { margin-top: 16px; padding: 18px 20px; }
-.day-colors-head { display: flex; align-items: end; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
-.day-colors-head .eyebrow { margin: 0 0 2px; }
-.day-colors-head .h3 { margin: 0; }
-.day-colors-count { font-size: 13px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
-.color-row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
-.color-pick { display: grid; justify-items: center; gap: 6px; padding: 10px 0 8px; border-radius: 14px; border: 1px solid transparent; font-size: 12px; color: var(--ink-3); transition: all 0.3s var(--ease); }
-.color-pick i { width: 30px; height: 30px; border-radius: 50%; background: var(--sw); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12); opacity: 0.32; transform: scale(0.82); transition: all 0.4s var(--spring); }
-.color-pick:hover i { opacity: 0.6; }
-.color-pick[aria-pressed='true'] { color: var(--ink); background: var(--card-2); border-color: var(--line-2); }
-.color-pick[aria-pressed='true'] i { opacity: 1; transform: scale(1); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12), 0 0 0 3px var(--card), 0 0 0 4.5px var(--sw); }
 
 /* ---------- settings: AI ---------- */
 .ai-settings .field { margin-top: 14px; border: 0; padding: 0; }

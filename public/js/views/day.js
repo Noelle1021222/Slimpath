@@ -6,7 +6,7 @@ import { ai, estimateMeal } from '../ai.js';
 import { $, $$, esc, toast, ring, revealOnScroll, wave } from '../ui.js';
 import { icon, art, moon, glass, face } from '../icons.js';
 import {
-  TOTAL_DAYS, VEG_COLORS, PROTEINS, OILS, MEALS, SNACK, MOODS, MEAL_KCAL_LIMIT,
+  TOTAL_DAYS, MEALS, SNACK, MOODS, MEAL_KCAL_LIMIT,
   normalizeEntry, derivedChecks, locate, addDays, formatLong, todayISO, checklistScore, checklistFor, waterGoalMl, parseISO,
   JOY_KINDS,
 } from '../program.js';
@@ -42,22 +42,8 @@ function setPath(obj, path, value) {
   const target = keys.reduce((o, k) => (o[k] ??= {}), obj);
   target[last] = value;
 }
-const fmt = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
 // ---------- markup ----------
-function stepper(path, value, { label, swatch, unit, step = 1, max = 20 }) {
-  return `
-    <div class="stepper ${value > 0 ? 'has-value' : ''}" data-stepper="${path}">
-      <span class="stepper-label">${swatch ? `<i class="swatch" style="--sw:${swatch}"></i>` : ''}${label}</span>
-      <span class="stepper-ctrl">
-        <button type="button" class="step-btn" data-action="step" data-path="${path}" data-delta="${-step}" data-max="${max}" aria-label="${label} 減少">${icon.minus(14)}</button>
-        <output class="step-val" aria-live="polite">${fmt(value)}</output>
-        <button type="button" class="step-btn" data-action="step" data-path="${path}" data-delta="${step}" data-max="${max}" aria-label="${label} 增加">${icon.plus(14)}</button>
-      </span>
-      ${unit ? `<span class="stepper-unit">${unit}</span>` : ''}
-    </div>`;
-}
-
 const QUICK = [
   { key: 'vegOk', label: '蔬菜雙手捧', art: 'broccoli' },
   { key: 'proteinOk', label: '蛋白質一手掌', art: 'steak' },
@@ -68,19 +54,12 @@ const quickBtn = (path, on, label, pic) => `
     <span class="quick-art">${pic}</span><span>${label}</span><span class="quick-tick" aria-hidden="true">${icon.check(14)}</span>
   </button>`;
 
-const hasDetail = (d) => Object.values(d.veg).some((v) => v > 0) || d.protein.length > 0 || Object.values(d.oils).some((v) => v > 0);
-
 function mealMarkup(meal, data, photos, { showStarch, isSnack, aiState }) {
-  const vegTotal = Object.values(data.veg).reduce((a, b) => a + b, 0);
   const mealPhotos = photos.filter((p) => p.meal === meal.id);
   return `
   <article class="meal" data-meal="${meal.id}" data-reveal>
     <header class="meal-head">
       <h3 class="meal-title">${meal.label}<em>${meal.en}</em></h3>
-      <label class="meal-time">
-        ${icon.clock(16)}<span class="sr">用餐時間</span>
-        <input type="time" value="${esc(data.time)}" data-path="meals.${meal.id}.time" aria-label="${meal.label}用餐時間" />
-      </label>
       <label class="meal-kcal" data-kcal="${meal.id}">
         <input type="number" inputmode="numeric" min="0" step="10" value="${esc(data.kcal)}" data-path="meals.${meal.id}.kcal" placeholder="—" aria-label="${meal.label}熱量" />
         <span>kcal</span>
@@ -99,7 +78,7 @@ function mealMarkup(meal, data, photos, { showStarch, isSnack, aiState }) {
 
     <label class="meal-note">
       <span class="sr">${meal.label}吃了什麼</span>
-      <input type="text" value="${esc(data.note)}" data-path="meals.${meal.id}.note" placeholder="這餐吃了什麼？（可以用鍵盤的麥克風說）" enterkeyhint="done" maxlength="200" />
+      <input type="text" value="${esc(data.note)}" data-path="meals.${meal.id}.note" placeholder="這餐吃了什麼？可以用語音輸入" enterkeyhint="done" maxlength="200" />
     </label>
 
     <div class="quick-row" role="group" aria-label="${meal.label}份量">
@@ -107,27 +86,6 @@ function mealMarkup(meal, data, photos, { showStarch, isSnack, aiState }) {
       ${showStarch ? quickBtn(`meals.${meal.id}.starch`, data.starch, '半碗好澱粉', art.starch) : ''}
     </div>
 
-    <details class="meal-more" ${hasDetail(data) ? 'open' : ''}>
-      <summary>想記得更細（選填）</summary>
-      <div class="group">
-        <div class="group-head">${art.broccoli}<span>蔬菜類</span><span class="group-total" data-veg-total="${meal.id}">${vegTotal ? `共 ${fmt(vegTotal)} 份` : ''}</span></div>
-        <div class="veg-grid">
-          ${VEG_COLORS.map((c) => stepper(`meals.${meal.id}.veg.${c.id}`, data.veg[c.id], { label: c.label, swatch: c.hex, step: 0.5 })).join('')}
-        </div>
-      </div>
-      <div class="group">
-        <div class="group-head">${art.steak}<span>蛋白質類</span></div>
-        <div class="chips" role="group" aria-label="${meal.label}蛋白質">
-          ${PROTEINS.map((p) => `<button type="button" class="chip pick ${data.protein.includes(p) ? 'is-on' : ''}" data-action="protein" data-meal="${meal.id}" data-value="${p}" aria-pressed="${data.protein.includes(p)}">${p}</button>`).join('')}
-        </div>
-      </div>
-      <div class="group">
-        <div class="group-head">${art.oil}<span>油脂類</span></div>
-        <div class="oil-grid">
-          ${OILS.map((o) => stepper(`meals.${meal.id}.oils.${o.id}`, data.oils[o.id], { label: o.label, unit: o.unit, step: o.id === 'oil' ? 0.5 : 1, max: 40 })).join('')}
-        </div>
-      </div>
-    </details>
   </article>`;
 }
 
@@ -165,19 +123,6 @@ function aiMarkup(mealId, est, photoCount, st = {}) {
     return `<p class="ai-line muted">${icon.sparkle(16)}<span>想讓 AI 從照片估熱量？</span><a class="link-btn" href="#/settings">到設定開啟</a></p>`;
   }
   return `<p class="ai-line"><button type="button" class="link-btn" data-action="ai-run" data-meal="${mealId}">${icon.sparkle(16)}<span>用照片估算熱量</span></button></p>`;
-}
-
-function colorsMarkup(colors) {
-  return `
-  <div class="sheet day-colors" data-reveal>
-    <header class="day-colors-head">
-      <div><p class="eyebrow">Five colours</p><h3 class="h3">今天吃到的顏色</h3></div>
-      <span class="day-colors-count" id="colorCount"></span>
-    </header>
-    <div class="color-row" role="group" aria-label="今天吃到的蔬果顏色">
-      ${VEG_COLORS.map((c) => `<button type="button" class="color-pick" data-action="color" data-value="${c.id}" aria-pressed="${colors.includes(c.id)}" style="--sw:${c.hex}"><i></i><span>${c.label}</span></button>`).join('')}
-    </div>
-  </div>`;
 }
 
 const photoThumb = (p) => `
@@ -393,7 +338,6 @@ export async function renderDay(main, state, date) {
             ${icon.plus(18)}<span>加一份副餐</span><small>${isStable ? '穩定期若常需要副餐，記得檢視正餐份量' : '高纖無糖豆漿、低糖水果、毛豆'}</small>
           </button>
         </div>
-        ${colorsMarkup(entry.colors)}
       </section>
 
       <section class="block" aria-labelledby="checkTitle">
@@ -442,7 +386,6 @@ export async function renderDay(main, state, date) {
         <div class="numbers" data-reveal>
           ${[
             ['relaxMins', '放鬆靜默練習', 'MINS', '1', '0'],
-            ['exerciseKcal', '運動熱量消耗', 'KCAL', '1', '0'],
             ['weight', '體重', 'KG', '0.1', '20'],
             ['bodyFat', '體脂', '%', '0.1', '1'],
           ].map(([f, label, unit, step, min]) => `
@@ -608,9 +551,6 @@ export async function renderDay(main, state, date) {
     const ml = entry.water * 250;
     $('#waterRead', main).innerHTML = entry.water ? `${ml.toLocaleString()} ml${ml >= goal ? ' · 達標 ✦' : ` · 還差 ${(goal - ml).toLocaleString()} ml`}` : '點杯子記錄飲水';
     $$('.mood', main).forEach((b) => b.setAttribute('aria-checked', String(entry.mood === b.dataset.value)));
-    $$('.color-pick', main).forEach((b) => b.setAttribute('aria-pressed', String(entry.colors.includes(b.dataset.value))));
-    const nColors = new Set([...entry.colors, ...Object.values(entry.meals).flatMap((m) => Object.entries(m.veg).filter(([, n]) => n > 0).map(([c]) => c))]).size;
-    $('#colorCount', main).textContent = nColors >= 5 ? `${nColors} 色 · 五蔬達成 ✦` : `${nColors} / 5 色`;
     paintDownloadAll();
   }
 
@@ -669,43 +609,11 @@ export async function renderDay(main, state, date) {
       return;
     }
 
-    if (action === 'step') {
-      const path = btn.dataset.path;
-      const max = Number(btn.dataset.max);
-      const next = Math.max(0, Math.min(max, (getPath(entry, path) || 0) + Number(btn.dataset.delta)));
-      setPath(entry, path, Math.round(next * 2) / 2);
-      const wrap = btn.closest('[data-stepper]');
-      $('.step-val', wrap).textContent = fmt(getPath(entry, path));
-      wrap.classList.toggle('has-value', getPath(entry, path) > 0);
-      wrap.classList.remove('bump');
-      void wrap.offsetWidth;
-      wrap.classList.add('bump');
-      const meal = path.split('.')[1];
-      const total = Object.values(entry.meals[meal].veg).reduce((a, b) => a + b, 0);
-      const t = $(`[data-veg-total="${meal}"]`, main);
-      if (t) t.textContent = total ? `共 ${fmt(total)} 份` : '';
-      return changed();
-    }
-    if (action === 'protein') {
-      const list = entry.meals[btn.dataset.meal].protein;
-      const v = btn.dataset.value;
-      const i = list.indexOf(v);
-      if (i >= 0) list.splice(i, 1);
-      else list.push(v);
-      btn.classList.toggle('is-on', i < 0);
-      btn.setAttribute('aria-pressed', String(i < 0));
-      return changed();
-    }
     if (action === 'toggle') {
       const v = !getPath(entry, btn.dataset.path);
       setPath(entry, btn.dataset.path, v);
       btn.classList.toggle('is-on', v);
       btn.setAttribute('aria-pressed', String(v));
-      return changed();
-    }
-    if (action === 'color') {
-      const c = btn.dataset.value;
-      entry.colors = entry.colors.includes(c) ? entry.colors.filter((x) => x !== c) : [...entry.colors, c];
       return changed();
     }
     if (action === 'ai-run') return runEstimate(btn.dataset.meal);
