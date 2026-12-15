@@ -2,6 +2,7 @@
 import { api, auth, isLocal } from '../api.js';
 import { $, esc, toast, revealOnScroll } from '../ui.js';
 import { icon } from '../icons.js';
+import { ai, AI_MODELS } from '../ai.js';
 import { schedule, formatLong } from '../program.js';
 import { navigate, refreshSettings } from '../app.js';
 
@@ -43,6 +44,26 @@ export async function renderSettings(main, state) {
         <button class="btn btn-primary" type="submit"><span>儲存</span>${icon.check(18)}</button>
       </form>
 
+
+      <form class="sheet ai-settings" id="aiForm" data-reveal autocomplete="off">
+        <header class="block-head"><p class="eyebrow">AI estimate</p><h2 class="h2">照片估熱量</h2></header>
+        <p class="muted small">上傳餐點照片後，用 Claude 估算熱量和份量，你看過再決定要不要填入。需要你自己的 Claude API 金鑰（在 Claude Console 建立，依用量付費）。</p>
+        <p class="account-email" id="aiStatus"></p>
+        <label class="field"><span class="field-label">API 金鑰</span>
+          <input class="input" type="password" name="key" placeholder="sk-ant-…" autocomplete="off" spellcheck="false" autocapitalize="off" /></label>
+        <fieldset class="field">
+          <legend class="field-label">模型</legend>
+          <span class="seg">
+            ${AI_MODELS.map((m) => `<label><input type="radio" name="model" value="${m.id}" ${ai.model() === m.id ? 'checked' : ''}/><span>${m.label}<small>${m.note}</small></span></label>`).join('')}
+          </span>
+        </fieldset>
+        <label class="check-line"><input type="checkbox" name="auto" ${ai.auto() ? 'checked' : ''}/><span>上傳照片後自動估算</span></label>
+        <div class="btn-row">
+          <button class="btn btn-primary" type="submit"><span>儲存</span>${icon.check(18)}</button>
+          <button class="btn btn-ghost" type="button" id="aiRemove">移除金鑰</button>
+        </div>
+        <p class="muted small">金鑰只存在這台裝置的瀏覽器，不會進入日誌、備份檔或資料庫；估算時照片會傳送給 Anthropic。建議在 Console 設定每月花費上限。</p>
+      </form>
       <div class="sheet" data-reveal>
         ${isLocal ? `
         <header class="block-head"><p class="eyebrow">Data</p><h2 class="h2">資料</h2></header>
@@ -76,6 +97,34 @@ export async function renderSettings(main, state) {
     } catch (err) {
       toast(err.message, 'error');
     }
+  });
+
+
+  const paintAi = () => {
+    const k = ai.key();
+    $('#aiStatus', main).innerHTML = k
+      ? `${icon.sparkle(16)}<span>已開啟 · 金鑰 …${esc(k.slice(-4))}</span>`
+      : `${icon.sparkle(16)}<span>尚未開啟</span>`;
+    $('#aiRemove', main).hidden = !k;
+  };
+  paintAi();
+  $('#aiForm', main).addEventListener('submit', (e) => {
+    e.preventDefault();
+    const f = e.currentTarget;
+    const key = f.key.value.trim();
+    if (key && !key.startsWith('sk-ant-')) return toast('金鑰應該以 sk-ant- 開頭', 'error');
+    if (key) ai.setKey(key);
+    ai.setModel(f.model.value);
+    ai.setAuto(f.auto.checked);
+    f.key.value = '';
+    paintAi();
+    toast(ai.ready() ? '已儲存' : '已儲存（尚未貼上金鑰）', 'success');
+  });
+  $('#aiRemove', main).addEventListener('click', () => {
+    if (!confirm('從這台裝置移除 API 金鑰？')) return;
+    ai.setKey('');
+    paintAi();
+    toast('已移除', 'success');
   });
 
   $('#exportBtn', main).addEventListener('click', () => api.exportAll().catch((err) => toast(err.message, 'error')));
