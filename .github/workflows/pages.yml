@@ -42,6 +42,10 @@ jobs:
             echo "::notice::SUPABASE_URL / SUPABASE_ANON_KEY variables not set; using public/js/config.js as committed."
           fi
 
+      # Give every deploy fresh file URLs so phones never mix old and new scripts.
+      - name: Version asset URLs
+        run: node scripts/version-assets.mjs public "${GITHUB_SHA::7}"
+
       - uses: actions/configure-pages@v5
 
       - uses: actions/upload-pages-artifact@v3
