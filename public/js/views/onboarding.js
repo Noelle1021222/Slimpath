@@ -4,6 +4,7 @@ import { $, $$, esc, toast, revealOnScroll, wave } from '../ui.js';
 import { icon } from '../icons.js';
 import { PHASES, TOTAL_DAYS, ADAPT_CHECKLIST, schedule, todayISO, addDays, formatShort, parseISO, weekdayLabel } from '../program.js';
 import { navigate, refreshSettings } from '../app.js';
+import { normalizeProfile } from '../profile.js';
 
 function nextMonday(from) {
   const d = parseISO(from);
@@ -38,6 +39,7 @@ export async function renderOnboarding(main, state) {
   const today = todayISO();
   const initial = s.startDate || nextMonday(today);
   const isEdit = Boolean(s.startDate);
+  const prof = normalizeProfile(s.profile);
 
   main.innerHTML = `
   <section class="hero">
@@ -76,23 +78,14 @@ export async function renderOnboarding(main, state) {
           <button type="button" class="chip" data-date="${addDays(today, 1)}">明天${addDays(today, 1) === nextMonday(today) ? '（週一）' : ''}</button>
           ${addDays(today, 1) === nextMonday(today) ? '' : `<button type="button" class="chip" data-date="${nextMonday(today)}">下週一</button>`}
         </div>
-        <div class="field-row">
-          <label class="field">
-            <span class="field-label">性別</span>
-            <span class="seg" role="radiogroup">
-              <label><input type="radio" name="sex" value="female" ${s.sex !== 'male' ? 'checked' : ''}/><span>女生</span></label>
-              <label><input type="radio" name="sex" value="male" ${s.sex === 'male' ? 'checked' : ''}/><span>男生</span></label>
-            </span>
-          </label>
-        </div>
         <div class="field-row two">
           <label class="field">
             <span class="field-label">起始體重 <small>kg</small></span>
-            <input class="input" type="number" inputmode="decimal" step="0.1" min="20" max="300" name="startWeight" value="${esc(s.startWeight ?? '')}" placeholder="—" />
+            <input class="input" type="number" inputmode="decimal" step="0.1" min="20" max="300" name="startWeight" value="${esc(s.startWeight ?? prof.weightKg ?? '')}" placeholder="—" />
           </label>
           <label class="field">
             <span class="field-label">目標體重 <small>kg</small></span>
-            <input class="input" type="number" inputmode="decimal" step="0.1" min="20" max="300" name="goalWeight" value="${esc(s.goalWeight ?? '')}" placeholder="—" />
+            <input class="input" type="number" inputmode="decimal" step="0.1" min="20" max="300" name="goalWeight" value="${esc(s.goalWeight ?? prof.goalWeightKg ?? '')}" placeholder="可不填" />
           </label>
         </div>
         <div class="timeline" id="timeline">${timelineMarkup(initial)}</div>
@@ -150,9 +143,10 @@ export async function renderOnboarding(main, state) {
     try {
       await api.saveSettings({
         startDate: dateInput.value,
-        sex: form.sex.value,
         startWeight: n(form.startWeight.value),
         goalWeight: n(form.goalWeight.value),
+        // The profile's goal weight is the same number; keep the two in step.
+        ...(s.profile ? { profile: { ...prof, goalWeightKg: n(form.goalWeight.value) } } : {}),
       });
       await refreshSettings();
       toast(isEdit ? '行事曆已更新' : '三個階段已排入行事曆 ✦', 'success');

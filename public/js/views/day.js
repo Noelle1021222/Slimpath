@@ -3,13 +3,18 @@ import { api } from '../api.js';
 import { createAutosave } from '../autosave.js';
 import { LABEL_COLORS, LABEL_BGS, NO_BG, DEFAULT_LABEL_COLOR, contrast, textFor, stampText, decodeImage, renderStamped, stampToBlob, saveFiles } from '../stamp.js';
 import { ai, estimateMeal } from '../ai.js';
-import { $, $$, esc, toast, ring, revealOnScroll, wave } from '../ui.js';
+import { $, $$, esc, toast, ring, revealOnScroll, wave, debounce } from '../ui.js';
 import { icon, art, moon, glass, face } from '../icons.js';
 import {
   TOTAL_DAYS, MEALS, SNACK, MOODS, MEAL_KCAL_LIMIT,
   normalizeEntry, derivedChecks, locate, addDays, formatLong, todayISO, checklistScore, checklistFor, waterGoalMl, parseISO,
-  JOY_KINDS,
+  JOY_KINDS, normalizeFood,
 } from '../program.js';
+import { normalizeProfile, mealKcal, foodsOf, matchAvoid, avoidCounts } from '../profile.js';
+import {
+  overviewMarkup, foodListMarkup, weekAvoidCounts, foodDialogMarkup, openFoodEditor, guessMeal, weekOf,
+  reminderStore, nextReminder, stressDialogMarkup, runStress, pendingStress,
+} from './day-food.js';
 
 // The autosave of the day currently on screen, and the last one per date (so
 // re-opening a date waits for its pending save instead of loading stale data).
@@ -104,18 +109,18 @@ function aiMarkup(mealId, est, photoCount, st = {}) {
       .filter(([k]) => est[k]).map(([, l]) => `<span class="ai-flag">${l}</span>`).join('');
     return `
     <div class="ai-card ${est.applied ? 'is-applied' : ''}">
-      <p class="ai-head">${icon.sparkle(16)}<span>AI 估算</span><b>約 ${est.kcal.toLocaleString()} kcal</b><small>${range}</small></p>
+      <p class="ai-head">${icon.sparkle(16)}<span>AI 估算</span><b>約 ${est.kcal.toLocaleString()} kcal</b><small>${range}${est.proteinG ? ` · 蛋白質約 ${est.proteinG} g` : ''}</small></p>
       ${est.summary ? `<p class="ai-summary">${esc(est.summary)}</p>` : ''}
-      ${est.items.length ? `<ul class="ai-items">${est.items.map((i) => `<li><span>${esc(i.name)}</span><small>${esc(i.portion)}</small><b>${Number(i.kcal) || 0}</b></li>`).join('')}</ul>` : ''}
+      ${est.items.length ? `<ul class="ai-items">${est.items.map((i) => `<li><span>${esc(i.name)}</span><small>${esc(i.portion)}${i.protein ? ` · ${i.protein} g` : ''}</small><b>${Number(i.kcal) || 0}</b></li>`).join('')}</ul>` : ''}
       ${flags ? `<p class="ai-flags">${flags}</p>` : ''}
       ${est.tip ? `<p class="ai-tip">${esc(est.tip)}</p>` : ''}
       <div class="ai-actions">
         ${est.applied
-          ? `<span class="ai-done">${icon.check(14)} 已填入</span>`
-          : `<button type="button" class="btn btn-primary btn-sm" data-action="ai-apply" data-meal="${mealId}">填入這些</button>`}
+          ? `<span class="ai-done">${icon.check(14)} 已記錄</span><button type="button" class="link-btn" data-action="ai-apply" data-meal="${mealId}">再檢查</button>`
+          : `<button type="button" class="btn btn-primary btn-sm" data-action="ai-apply" data-meal="${mealId}">檢查並記錄</button>`}
         <button type="button" class="link-btn" data-action="ai-run" data-meal="${mealId}">重新估算</button>
       </div>
-      <p class="ai-fine">估算僅供參考，誤差約 ±20–30%。</p>
+      <p class="ai-fine">這是估算值，誤差約 ±20–30%；記錄前可以修改。</p>
     </div>`;
   }
   if (!photoCount) return '';
@@ -290,7 +295,14 @@ export async function renderDay(main, state, date) {
   const today = todayISO();
   const isSaturday = parseISO(date).getDay() === 6;
   const weekRows = isSaturday ? await api.entries(addDays(date, -6), date) : [];
-  const baseWeight = state.settings.startWeight;
+  const prof = normalizeProfile(state.settings.profile);
+  const baseWeight = prof.weightKg ?? state.settings.startWeight;
+  // 想少吃 counts for this week from the other days (today's are counted live).
+  const [wFrom, wTo] = weekOf(date);
+  const otherDays = prof.avoid.length
+    ? avoidCounts((await api.foodsRange(wFrom, wTo).catch(() => [])).filter((r) => r.date !== date), prof.avoid)
+    : {};
+  const isToday = date === todayISO();
   const waterGoal = () => waterGoalMl(entry.weight !== '' && entry.weight !== null ? entry.weight : baseWeight);
   const glassCount = () => Math.max(8, Math.ceil(waterGoal() / 250));
   const glassesMarkup = () => Array.from({ length: glassCount() }, (_, i) => `<button type="button" class="unit" role="radio" data-action="unit" data-field="water" data-value="${i + 1}" aria-label="${i + 1} 杯">${glass(i + 1, 'w')}</button>`).join('');
@@ -319,6 +331,31 @@ export async function renderDay(main, state, date) {
         <p class="day-meta-line">${metaLine}</p>
       </div>
       <div class="day-score" id="dayScore"></div>
+    </div>
+  </section>
+
+  <section class="wrap overview" aria-labelledby="ovTitle">
+    <div class="sheet ov-card" data-reveal>
+      <header class="ov-head">
+        <div><p class="eyebrow">${isToday ? 'Today' : 'Overview'}</p><h2 class="h2" id="ovTitle">${isToday ? '今日總覽' : '當日總覽'}</h2></div>
+        <div class="ov-actions">
+          <button type="button" class="btn btn-primary" data-action="food-add">${icon.plus(18)}<span>記一筆</span></button>
+          <button type="button" class="btn btn-stress" data-action="stress">${icon.pause(18)}<span>我壓力大，想吃東西</span></button>
+        </div>
+      </header>
+      <div class="reminder" id="reminder" role="status" aria-live="polite" hidden>
+        <span class="reminder-ico">${icon.sparkle(18)}</span>
+        <p class="reminder-text"></p>
+        <div class="reminder-acts">
+          <button type="button" class="link-btn" data-action="rem-close">知道了</button>
+          <button type="button" class="link-btn" data-action="rem-mute">今天不再提醒</button>
+        </div>
+      </div>
+      <div id="overview"></div>
+      <div class="food-log">
+        <p class="food-log-head">${isToday ? '今日食物' : '這天的食物'}</p>
+        <div id="foodList"></div>
+      </div>
     </div>
   </section>
 
@@ -424,6 +461,8 @@ export async function renderDay(main, state, date) {
     <button type="button" class="icon-btn" data-action="lightbox-close" aria-label="關閉">${icon.close(20)}</button>
     <button type="button" class="btn btn-primary lightbox-dl" data-action="photo-dl" data-id="">${icon.download(18)}<span>下載照片</span></button>
   </dialog>
+  ${foodDialogMarkup()}
+  ${stressDialogMarkup(prof)}
   <dialog class="composer" id="composer" aria-labelledby="composerTitle">
     <div class="composer-card">
       <header class="composer-head">
@@ -462,7 +501,7 @@ export async function renderDay(main, state, date) {
   };
 
   const autosave = createAutosave({
-    snapshot: () => JSON.parse(JSON.stringify(entry)),
+    snapshot: () => JSON.parse(JSON.stringify({ ...entry, profileId: state.settings.profileId ?? null })),
     save: (data) => api.saveEntry(date, data, items), // `date` is fixed for this view
     onState: (st) => {
       if (current !== autosave) {
@@ -494,10 +533,23 @@ export async function renderDay(main, state, date) {
     t.textContent = open || entry.joy[id].note ? '備註' : '寫一句話';
   }
 
+  // ---------- reminders: each fires once a day, on today's page only ----------
+  const remStore = reminderStore(state.settings.profileId, date);
+  const checkReminders = debounce(() => {
+    if (!isToday || current !== autosave || date !== todayISO()) return;
+    const r = nextReminder(prof, entry, remStore);
+    if (!r) return;
+    const box = $('#reminder', main);
+    $('.reminder-text', box).textContent = r.text;
+    box.dataset.type = r.type;
+    box.hidden = false;
+  }, 900);
+
   const changed = () => {
     applyDerived();
     paint();
     autosave.touch();
+    checkReminders();
   };
 
   function applyDerived() {
@@ -513,22 +565,29 @@ export async function renderDay(main, state, date) {
     const done = items.filter((c) => entry.checklist[c.id]).length;
     $('#dayScore', main).innerHTML = `${ring(score, { size: 96, stroke: 5, cls: 'big' })}<span class="day-score-num"><b>${done}</b><small>/ ${items.length}</small></span><span class="day-score-label">今日完成度</span>`;
     $('#checkCount', main).textContent = `${done} / ${items.length}`;
-    // per-meal and daily calories
-    let kcalSum = 0;
-    let kcalCount = 0;
+    // overview, food list and per-meal calories (a meal with food items shows their sum)
+    $('#overview', main).innerHTML = overviewMarkup(entry, prof);
+    $('#foodList', main).innerHTML = foodListMarkup(entry, prof, weekAvoidCounts(otherDays, entry, prof.avoid));
     for (const m of [...MEALS, SNACK]) {
-      const v = entry.meals[m.id]?.kcal;
       const el = $(`[data-kcal="${m.id}"]`, main);
-      const has = v !== '' && v !== null && v !== undefined;
-      if (has && (m.id !== 'snack' || entry.meals.snack.enabled)) {
-        kcalSum += Number(v);
-        kcalCount++;
+      if (!el) continue;
+      const v = mealKcal(entry, m.id);
+      const input = $('input', el);
+      const summed = foodsOf(entry).some((f) => f.meal === m.id);
+      if (summed) {
+        input.value = v;
+        input.disabled = true;
+      } else if (input.disabled) {
+        input.disabled = false;
+        input.value = entry.meals[m.id].kcal;
       }
-      el?.classList.toggle('over', isAdapt && m.id !== 'snack' && has && Number(v) > MEAL_KCAL_LIMIT);
+      el.classList.toggle('is-sum', summed);
+      el.title = summed ? '由「今日食物」加總' : '';
+      el.classList.toggle('over', isAdapt && m.id !== 'snack' && v !== null && v > MEAL_KCAL_LIMIT);
     }
-    $('#kcalTotal', main).innerHTML = kcalCount
-      ? `今日熱量 <b>${kcalSum.toLocaleString()}</b> kcal${isAdapt ? `<span class="${kcalSum > 1800 ? 'warn' : ''}"> · 建議 1,000–1,800 · 單餐 ≤ ${MEAL_KCAL_LIMIT}</span>` : ''}`
-      : `在每餐右上角填入熱量，會自動加總${isAdapt ? `（單餐 ≤ ${MEAL_KCAL_LIMIT} kcal）` : ''}`;
+    $('#kcalTotal', main).textContent = isAdapt
+      ? `調適期：單餐 ≤ ${MEAL_KCAL_LIMIT} kcal。有逐項記錄的餐，熱量會自動加總。`
+      : '每餐右上角可以直接填熱量；有逐項記錄的餐會自動加總。';
     // water: the number of glasses follows the weight-based goal
     if ($$('#glasses .unit', main).length !== glassCount()) {
       $('#glasses', main).innerHTML = glassesMarkup();
@@ -622,16 +681,51 @@ export async function renderDay(main, state, date) {
       const m = entry.meals[id];
       const est = m.ai;
       if (!est) return;
-      if (est.kcal > 0) m.kcal = String(est.kcal);
-      m.vegOk = est.veg;
-      m.proteinOk = est.protein;
-      m.fatOk = est.goodFat;
-      if (isStable) m.starch = est.starch;
-      if (!m.note.trim() && est.summary) m.note = est.summary;
-      entry.colors = [...new Set([...entry.colors, ...est.colors])];
+      const prior = entry.foods.filter((f) => f.ref && f.ref === est.at);
+      const rows = prior.length ? prior
+        : est.items.length ? est.items.map((i) => ({ name: i.name, portion: i.portion, kcal: i.kcal, protein: i.protein ?? '', source: 'ai' }))
+          : [{ name: est.summary, kcal: est.kcal || '', protein: est.proteinG ?? '', source: 'ai' }];
+      const saved = await editFoods({
+        meal: id, rows, replaceIds: prior.map((f) => f.id), ref: est.at,
+        title: '檢查 AI 估算',
+        note: '以下是 AI 從照片估的數字，只是估算值。名稱、份量、熱量、蛋白質和餐別都可以改，確認後再記錄。',
+      });
+      if (!saved) return;
+      if (!est.applied) {
+        m.vegOk = est.veg;
+        m.proteinOk = est.protein;
+        m.fatOk = est.goodFat;
+        if (isStable) m.starch = est.starch;
+        if (!m.note.trim() && est.summary) m.note = est.summary;
+      }
       est.applied = true;
       rerenderMeal(id);
       return changed();
+    }
+    if (action === 'food-add') {
+      if (await editFoods({ meal: isToday ? guessMeal() : 'lunch', rows: [] })) changed();
+      return;
+    }
+    if (action === 'food-edit') {
+      const f = entry.foods.find((x) => x.id === btn.dataset.id);
+      if (!f) return;
+      if (await editFoods({ meal: f.meal, rows: [f], replaceIds: [f.id], ref: f.ref, title: '修改紀錄', saveLabel: '儲存' })) changed();
+      return;
+    }
+    if (action === 'food-del') {
+      const f = entry.foods.find((x) => x.id === btn.dataset.id);
+      if (!f || !confirm(`刪除「${f.name || '這一筆'}」？`)) return;
+      entry.foods = entry.foods.filter((x) => x.id !== f.id);
+      return changed();
+    }
+    if (action === 'stress') return startStress(false);
+    if (action === 'rem-close' || action === 'rem-mute') {
+      if (action === 'rem-mute') {
+        remStore.mute();
+        toast('今天不再提醒，明天會自動恢復', 'success');
+      }
+      $('#reminder', main).hidden = true;
+      return;
     }
     if (action === 'check') {
       const id = btn.dataset.id;
@@ -725,6 +819,44 @@ export async function renderDay(main, state, date) {
       aiState[id] = { status: 'error', error: err.message || '估算失敗' };
       if (onScreen()) paintAi(id);
     }
+  }
+
+  // ---------- food items ----------
+  /** Open the editor; on save, replace `replaceIds` with the edited rows. Resolves true when saved. */
+  async function editFoods({ meal, rows, replaceIds = [], ref = '', ...opts }) {
+    const todayCount = (name) => entry.foods.filter((f) => !replaceIds.includes(f.id) && matchAvoid(f.name, prof.avoid)?.name === name).length;
+    const res = await openFoodEditor(main, { meal, rows, prof, weekCount: (name) => (otherDays[name] || 0) + todayCount(name), ...opts });
+    if (!res) return false;
+    const now = new Date().toISOString();
+    const old = new Map(entry.foods.map((f) => [f.id, f]));
+    const added = res.rows.map((r) => normalizeFood({
+      ...r,
+      id: replaceIds.includes(r.id) ? r.id : undefined,
+      meal: res.meal,
+      ref,
+      at: old.get(r.id)?.at || now,
+    }));
+    const at = entry.foods.findIndex((f) => replaceIds.includes(f.id));
+    const keep = entry.foods.filter((f) => !replaceIds.includes(f.id));
+    const pos = at === -1 ? keep.length : entry.foods.slice(0, at).filter((f) => !replaceIds.includes(f.id)).length;
+    keep.splice(pos, 0, ...added);
+    entry.foods = keep;
+    if (added.length) toast(replaceIds.length ? '已更新' : `已記錄 ${added.length} 項`, 'success');
+    return true;
+  }
+
+  // ---------- 我壓力大，想吃東西 ----------
+  function startStress(resume) {
+    runStress(main, prof, date, {
+      resume,
+      onDone: async ({ outcome, tried, startedAt, waitMin }) => {
+        if (current !== autosave) return;
+        entry.cravings.push({ at: startedAt, decidedAt: new Date().toISOString(), waitMin, tried, outcome });
+        changed();
+        if (outcome === 'skipped') toast('你照顧到自己了 ✦', 'success');
+        if (outcome === 'ate' && await editFoods({ meal: 'snack', rows: [], title: '吃一小份', note: '吃一小份，記下來就好。' })) changed();
+      },
+    });
   }
 
   // ---------- photo download ----------
@@ -902,4 +1034,6 @@ export async function renderDay(main, state, date) {
   applyDerived();
   paint();
   revealOnScroll(main);
+  checkReminders();
+  if (pendingStress(date)) startStress(true);
 }

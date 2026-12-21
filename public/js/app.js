@@ -5,6 +5,7 @@ import { icon } from './icons.js';
 import { todayISO } from './program.js';
 import { renderAuth, renderSetup } from './views/auth.js';
 import { renderOnboarding } from './views/onboarding.js';
+import { renderWelcome } from './views/welcome.js';
 import { renderCalendar } from './views/calendar.js';
 import { renderDay } from './views/day.js';
 import { renderProgress } from './views/progress.js';
@@ -69,6 +70,7 @@ async function route() {
     state.authNotice = null;
     view = () => renderAuth(main, 'signin', notice);
   }
+  else if (!state.settings.profile?.setup || name === 'welcome') view = () => renderWelcome(main, state);
   else if (!hasProgram || name === 'start') view = () => renderOnboarding(main, state);
   else {
     navRoute = name;
