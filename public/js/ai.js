@@ -1,8 +1,6 @@
 // Optional meal-photo calorie estimate with Claude, called straight from the browser.
 // The API key is the user's own and lives ONLY in this browser's localStorage:
 // it is never written to the journal, the backup export, Supabase or the repo.
-import { VEG_COLORS } from './program.js';
-
 const KEY = 'slimpath.anthropicKey';
 const MODEL = 'slimpath.aiModel';
 const AUTO = 'slimpath.aiAuto';
@@ -38,8 +36,6 @@ export const ai = {
   ready: () => Boolean(read(KEY)),
 };
 
-const COLOR_IDS = VEG_COLORS.map((c) => c.id);
-
 // JSON schema for structured output: the reply is guaranteed to match it.
 const SCHEMA = {
   type: 'object',
@@ -53,29 +49,31 @@ const SCHEMA = {
           name: { type: 'string' },
           portion: { type: 'string', description: '估計份量，例如「約半碗」「一掌心」' },
           kcal: { type: 'integer' },
+          protein_g: { type: 'integer', description: '這一項的蛋白質克數估計' },
         },
-        required: ['name', 'portion', 'kcal'],
+        required: ['name', 'portion', 'kcal', 'protein_g'],
         additionalProperties: false,
       },
     },
     kcal: { type: 'integer', description: '整餐熱量最佳估計' },
     kcal_low: { type: 'integer' },
     kcal_high: { type: 'integer' },
+    protein_g: { type: 'integer', description: '整餐蛋白質克數最佳估計' },
     veg_enough: { type: 'boolean', description: '蔬菜量是否約有雙手捧起的份量（約 2 份）' },
     protein_enough: { type: 'boolean', description: '蛋白質是否約有一個手掌大小與厚度' },
     good_fat: { type: 'boolean', description: '是否有好油來源：橄欖油、苦茶油、堅果、酪梨等' },
     starch: { type: 'boolean', description: '是否有澱粉：飯、麵、麵包、地瓜等' },
-    colors: { type: 'array', items: { type: 'string', enum: COLOR_IDS }, description: '看得到的蔬果顏色' },
     tip: { type: 'string', description: '一句溫和、具體的小建議（繁體中文，25 字內），不責備' },
   },
-  required: ['summary', 'items', 'kcal', 'kcal_low', 'kcal_high', 'veg_enough', 'protein_enough', 'good_fat', 'starch', 'colors', 'tip'],
+  required: ['summary', 'items', 'kcal', 'kcal_low', 'kcal_high', 'protein_g', 'veg_enough', 'protein_enough', 'good_fat', 'starch', 'tip'],
   additionalProperties: false,
 };
 
-const SYSTEM = `你是台灣的營養師助理，協助一位正在減重課程（醬汁計劃）的使用者，從餐點照片估算熱量。
+const SYSTEM = `你是台灣的營養師助理，從使用者的餐點照片估算每樣食物的熱量與蛋白質。
 - 以台灣常見食物與份量估算；看不清楚時取常見份量，並把不確定性反映在 kcal_low / kcal_high 的範圍。
 - 照片左上角可能有日期與餐別的文字標籤，請忽略。
 - 若有使用者補充的文字描述，以它為準（例如醬料、看不到的食材）。
+- items 每一項是一樣可以分開記錄的食物或飲料，各自估 kcal 與 protein_g；整餐的 kcal、protein_g 是加總。
 - 份量的參考：蔬菜「雙手捧起」約 2 份；蛋白質「一手掌」約 1 份；好油是橄欖油、苦茶油、堅果、酪梨。
 - 照片裡如果不是食物，summary 寫「看不出是餐點」，kcal 填 0。
 - 語氣溫和，不評價、不責備。全部使用繁體中文。`;
@@ -161,15 +159,20 @@ export async function estimateMeal({ blobs, mealLabel, note }) {
   }
   return {
     summary: String(out.summary || ''),
-    items: Array.isArray(out.items) ? out.items.slice(0, 12) : [],
+    items: (Array.isArray(out.items) ? out.items.slice(0, 12) : []).map((it) => ({
+      name: String(it?.name || '').slice(0, 60),
+      portion: String(it?.portion || '').slice(0, 40),
+      kcal: Math.max(0, Math.round(Number(it?.kcal) || 0)),
+      protein: Math.max(0, Math.round(Number(it?.protein_g) || 0)),
+    })),
     kcal: Math.max(0, Math.round(Number(out.kcal) || 0)),
     kcalLow: Math.max(0, Math.round(Number(out.kcal_low) || 0)),
     kcalHigh: Math.max(0, Math.round(Number(out.kcal_high) || 0)),
+    proteinG: Math.max(0, Math.round(Number(out.protein_g) || 0)),
     veg: out.veg_enough === true,
     protein: out.protein_enough === true,
     goodFat: out.good_fat === true,
     starch: out.starch === true,
-    colors: (Array.isArray(out.colors) ? out.colors : []).filter((c) => COLOR_IDS.includes(c)),
     tip: String(out.tip || ''),
     model: res.model,
     at: new Date().toISOString(),

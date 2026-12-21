@@ -1,6 +1,6 @@
 // Local mode: the same data interface as api.js, stored in this browser's IndexedDB.
 // Nothing leaves the device; clearing the browser's site data deletes it.
-import { CHECKLIST, summariseEntry, todayISO } from './program.js';
+import { CHECKLIST, summariseEntry, todayISO, checklistFor, locate } from './program.js';
 
 const DB_NAME = 'slimpath';
 const DB_VERSION = 1;
@@ -74,6 +74,11 @@ export const localApi = {
     const rows = await tx('entries', 'readonly', ({ entries }) => req(entries.getAll(range(from, to))));
     return rows.map((r) => ({ date: r.date, joy: r.data?.joy ?? null }));
   },
+  /** Food items per day in a range (for weekly 想少吃 counts). */
+  async foodsRange(from, to) {
+    const rows = await tx('entries', 'readonly', ({ entries }) => req(entries.getAll(range(from, to))));
+    return rows.map((r) => ({ date: r.date, foods: r.data?.foods ?? [] }));
+  },
   async entry(date) {
     const [row, photos] = await Promise.all([
       tx('entries', 'readonly', ({ entries }) => req(entries.get(date))),
@@ -107,8 +112,11 @@ export const localApi = {
     ]);
     const toDataUrl = (blob) => new Promise((resolve) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.readAsDataURL(blob); });
     const payload = {
+      app: 'slimpath',
+      schemaVersion: 2,
       exportedAt: new Date().toISOString(),
       storage: 'local',
+      profileId: settings.profileId ?? null,
       settings,
       entries: entries.map((e) => ({ date: e.date, data: e.data, updated_at: e.updated_at })),
       photos: await Promise.all(photos.map(async (p) => ({ id: p.id, date: p.date, meal: p.meal, created_at: p.created_at, dataUrl: await toDataUrl(p.blob) }))),
@@ -119,6 +127,42 @@ export const localApi = {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  },
+  /**
+   * Replace everything on this device with a backup made by exportAll().
+   * Validates the whole file first, so a bad file changes nothing.
+   */
+  async importAll(payload) {
+    if (!payload || typeof payload !== 'object' || !Array.isArray(payload.entries) || typeof payload.settings !== 'object') {
+      throw new Error('這不是 Slimpath 的備份檔');
+    }
+    const isDate = (d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d);
+    const entries = payload.entries.filter((e) => e && isDate(e.date));
+    const photoRows = Array.isArray(payload.photos) ? payload.photos.filter((p) => p && isDate(p.date) && typeof p.dataUrl === 'string' && p.dataUrl.startsWith('data:image/')) : [];
+    const photos = await Promise.all(photoRows.map(async (p) => ({
+      ...(Number.isInteger(p.id) ? { id: p.id } : {}),
+      date: p.date,
+      meal: p.meal,
+      created_at: p.created_at || new Date().toISOString(),
+      blob: await (await fetch(p.dataUrl)).blob(),
+    })));
+    const settings = { ...payload.settings };
+    if (payload.profileId && !settings.profileId) settings.profileId = payload.profileId;
+    // Every request is queued synchronously: requests in one transaction run in order,
+    // and nothing awaits in between (an await could let the transaction auto-commit early).
+    await tx(['kv', 'entries', 'photos'], 'readwrite', (st) => {
+      st.kv.clear();
+      st.entries.clear();
+      st.photos.clear();
+      st.kv.put(settings, 'settings');
+      for (const e of entries) {
+        const data = e.data && typeof e.data === 'object' ? e.data : {};
+        const items = settings.startDate ? checklistFor(locate(settings.startDate, e.date)?.phase.id) : CHECKLIST;
+        st.entries.put({ date: e.date, data, summary: summariseEntry(data, items), updated_at: e.updated_at || new Date().toISOString() });
+      }
+      for (const p of photos) st.photos.put(p);
+    });
+    return { entries: entries.length, photos: photos.length };
   },
 };
 

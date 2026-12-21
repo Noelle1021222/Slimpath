@@ -22,6 +22,8 @@ export const icon = {
   clock: (s) => svg('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>', { size: s }),
   flame: (s) => svg('<path d="M12 21c3.6 0 6-2.4 6-5.8 0-3.4-2.4-5-3.4-8.2-.4 2-1.4 3-2.6 3.6.2-2.7-.8-5.4-3.4-7.1.2 3-1.4 4.8-2.8 6.6A7.2 7.2 0 0 0 6 15.2C6 18.6 8.4 21 12 21Z"/>', { size: s }),
   leaf: (s) => svg('<path d="M5 19c0-8 5-13.5 14-14-.4 9-6 14-14 14Z"/><path d="M5 19 13 11"/>', { size: s }),
+  edit: (s) => svg('<path d="M4.5 19.5h4l10-10a2.8 2.8 0 0 0-4-4l-10 10Z"/><path d="m13 7 4 4"/>', { size: s }),
+  pause: (s) => svg('<circle cx="12" cy="12" r="8.5"/><path d="M10 9v6M14 9v6"/>', { size: s }),
   scale: (s) => svg('<rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M8.5 9a5 5 0 0 1 7 0"/><path d="m12 10.5 1.2-2"/>', { size: s }),
 };
 

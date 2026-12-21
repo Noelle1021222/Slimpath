@@ -1,14 +1,17 @@
-// Settings: profile, reschedule, export, reset.
+// Settings: personal profile & targets, reminders, schedule, AI key, backup (export / import), reset.
 import { api, auth, isLocal } from '../api.js';
 import { $, esc, toast, revealOnScroll } from '../ui.js';
 import { icon } from '../icons.js';
 import { ai, AI_MODELS } from '../ai.js';
 import { schedule, formatLong } from '../program.js';
 import { navigate, refreshSettings } from '../app.js';
+import { normalizeProfile } from '../profile.js';
+import { profileSections, readProfile, bindProfileForm, saveProfile } from './profile-form.js';
 
 export async function renderSettings(main, state) {
   const s = state.settings;
   const phases = schedule(s.startDate);
+  const prof = normalizeProfile(s.profile);
 
   main.innerHTML = `
   <section class="wrap settings">
@@ -16,6 +19,20 @@ export async function renderSettings(main, state) {
       <p class="eyebrow">Settings</p>
       <h1 class="h0">設定</h1>
     </header>
+
+    <form class="settings-profile" id="profile" novalidate autocomplete="off">
+      <div class="profile-grid">
+        ${profileSections(prof, { all: true }).map((sec) => `
+          <fieldset class="sheet profile-sec" data-sec="${sec.id}" aria-label="${sec.title}" data-reveal>
+            <header class="block-head"><p class="eyebrow">${sec.eyebrow}</p><h2 class="h2">${sec.title}</h2></header>
+            ${sec.html}
+          </fieldset>`).join('')}
+      </div>
+      <div class="profile-save">
+        <span class="muted small" id="profileState">修改後記得儲存</span>
+        <button class="btn btn-primary" type="submit"><span>儲存個人設定</span>${icon.check(18)}</button>
+      </div>
+    </form>
 
     <div class="settings-grid">
       <div class="sheet" data-reveal>
@@ -25,25 +42,6 @@ export async function renderSettings(main, state) {
         </ul>
         <a class="btn btn-ghost" href="#/start">${icon.calendar(18)}<span>更改開始日</span></a>
       </div>
-
-      <form class="sheet" id="profile" data-reveal>
-        <header class="block-head"><p class="eyebrow">Profile</p><h2 class="h2">個人資料</h2></header>
-        <label class="field">
-          <span class="field-label">性別</span>
-          <span class="seg">
-            <label><input type="radio" name="sex" value="female" ${s.sex !== 'male' ? 'checked' : ''}/><span>女生</span></label>
-            <label><input type="radio" name="sex" value="male" ${s.sex === 'male' ? 'checked' : ''}/><span>男生</span></label>
-          </span>
-        </label>
-        <div class="field-row two">
-          <label class="field"><span class="field-label">起始體重 <small>kg</small></span>
-            <input class="input" type="number" step="0.1" name="startWeight" value="${esc(s.startWeight ?? '')}" placeholder="—" /></label>
-          <label class="field"><span class="field-label">目標體重 <small>kg</small></span>
-            <input class="input" type="number" step="0.1" name="goalWeight" value="${esc(s.goalWeight ?? '')}" placeholder="—" /></label>
-        </div>
-        <button class="btn btn-primary" type="submit"><span>儲存</span>${icon.check(18)}</button>
-      </form>
-
 
       <form class="sheet ai-settings" id="aiForm" data-reveal autocomplete="off">
         <header class="block-head"><p class="eyebrow">AI estimate</p><h2 class="h2">照片估熱量</h2></header>
@@ -66,12 +64,14 @@ export async function renderSettings(main, state) {
       </form>
       <div class="sheet" data-reveal>
         ${isLocal ? `
-        <header class="block-head"><p class="eyebrow">Data</p><h2 class="h2">資料</h2></header>
-        <p class="account-email">${icon.sparkle(16)}<span>本機模式</span></p>
-        <p class="muted small">紀錄和照片只存在這個瀏覽器裡，不會上傳，也不會在其他裝置出現。清除瀏覽器的網站資料會一起刪掉，記得不時匯出備份。</p>
+        <header class="block-head"><p class="eyebrow">Data</p><h2 class="h2">資料與備份</h2></header>
+        <p class="device-note">${icon.sparkle(16)}<span>資料只存在這台裝置的瀏覽器</span></p>
+        <p class="muted small">個人設定、每日紀錄和照片都只存在這個瀏覽器裡，不會上傳，也不會出現在其他裝置。<b>換手機、換瀏覽器，或清除瀏覽器資料時，資料可能會遺失。</b>請不時匯出備份；換裝置時，在新裝置匯入同一個檔案即可。</p>
         <div class="btn-row">
           <button class="btn btn-ghost" type="button" id="exportBtn">${icon.download(18)}<span>匯出備份（JSON）</span></button>
-        </div>` : `
+          <label class="btn btn-ghost file-btn"><input type="file" accept="application/json,.json" id="importFile" />${icon.plus(18)}<span>匯入備份</span></label>
+        </div>
+        <p class="muted small">匯入會用備份檔<b>取代</b>這台裝置上目前的所有資料。備份檔不含 API 金鑰。        </div>` : `
         <header class="block-head"><p class="eyebrow">Account</p><h2 class="h2">帳號與資料</h2></header>
         <p class="account-email">${icon.sparkle(16)}<span>${esc(state.session?.user?.email || '')}</span></p>
         <p class="muted small">紀錄與照片都存在你的 Supabase 雲端資料庫，只有登入這個帳號才看得到。</p>
@@ -86,14 +86,17 @@ export async function renderSettings(main, state) {
     </div>
   </section>`;
 
-  $('#profile', main).addEventListener('submit', async (e) => {
+  const pform = $('#profile', main);
+  bindProfileForm(pform, prof);
+  pform.addEventListener('input', () => { $('#profileState', main).textContent = '有尚未儲存的修改'; });
+  pform.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const f = e.currentTarget;
-    const n = (v) => (v === '' ? null : Number(v));
+    const next = { ...readProfile(pform, prof), setup: prof.setup || 'done' };
     try {
-      await api.saveSettings({ sex: f.sex.value, startWeight: n(f.startWeight.value), goalWeight: n(f.goalWeight.value) });
+      await saveProfile(api, state.settings, next);
       await refreshSettings();
-      toast('已儲存', 'success');
+      $('#profileState', main).textContent = '已儲存';
+      toast('個人設定已儲存', 'success');
     } catch (err) {
       toast(err.message, 'error');
     }
@@ -128,6 +131,27 @@ export async function renderSettings(main, state) {
   });
 
   $('#exportBtn', main).addEventListener('click', () => api.exportAll().catch((err) => toast(err.message, 'error')));
+  $('#importFile', main)?.addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    let payload;
+    try {
+      payload = JSON.parse(await file.text());
+    } catch {
+      return toast('讀不到這個檔案，請選 Slimpath 匯出的 JSON 備份', 'error');
+    }
+    const n = Array.isArray(payload?.entries) ? payload.entries.length : 0;
+    if (!confirm(`用這個備份（${n} 天的紀錄）取代這台裝置上目前的所有資料？此動作無法復原，建議先匯出目前的資料。`)) return;
+    try {
+      const res = await api.importAll(payload);
+      await refreshSettings();
+      toast(`已匯入 ${res.entries} 天紀錄、${res.photos} 張照片`, 'success');
+      navigate('#/settings');
+    } catch (err) {
+      toast(err.message || '匯入失敗', 'error');
+    }
+  });
   $('#signOutBtn', main)?.addEventListener('click', async () => {
     await auth.signOut();
     location.hash = '#/';

@@ -1,4 +1,5 @@
 // Program model: the three phases, date math and the daily-log schema.
+import { mealKcal } from './profile.js';
 
 export const PHASES = [
   {
@@ -203,6 +204,8 @@ export function emptyEntry() {
     water: 0,
     mood: null,
     colors: [], // 今天吃到的蔬果顏色 (once a day, for 五蔬)
+    foods: [], // 食物明細: [{ id, meal, name, portion, kcal, protein, source, at }]
+    cravings: [], // 壓力想吃模式的結果: [{ at, outcome }]
     relaxMins: '',
     exerciseKcal: '',
     weight: '',
@@ -211,6 +214,26 @@ export function emptyEntry() {
     reflection: emptyReflection(),
     selfCare: emptySelfCare(),
     joy: emptyJoy(),
+  };
+}
+
+const FOOD_MEAL_IDS = ['breakfast', 'lunch', 'dinner', 'snack', 'drink'];
+const numOrBlank = (v) => (v === '' || v === null || v === undefined || !Number.isFinite(Number(v)) ? '' : Math.max(0, Number(v)));
+let foodSeq = 0;
+export const newFoodId = () => `f${Date.now().toString(36)}${(foodSeq++).toString(36)}`;
+
+/** One logged food item; kcal / protein are estimates the user can edit. */
+export function normalizeFood(f) {
+  return {
+    id: typeof f.id === 'string' && f.id ? f.id : newFoodId(),
+    meal: FOOD_MEAL_IDS.includes(f.meal) ? f.meal : 'snack',
+    name: str(f.name).trim().slice(0, 60),
+    portion: str(f.portion).trim().slice(0, 40),
+    kcal: numOrBlank(f.kcal),
+    protein: numOrBlank(f.protein),
+    source: f.source === 'ai' ? 'ai' : 'manual',
+    ref: str(f.ref).slice(0, 40), // the AI estimate it came from, if any
+    at: str(f.at),
   };
 }
 
@@ -232,6 +255,8 @@ export function normalizeEntry(data) {
   }
   const colorIds = VEG_COLORS.map((c) => c.id);
   out.colors = Array.isArray(data.colors) ? [...new Set(data.colors.filter((c) => colorIds.includes(c)))] : [];
+  out.foods = (Array.isArray(data.foods) ? data.foods : []).filter((f) => f && typeof f === 'object').map(normalizeFood);
+  out.cravings = Array.isArray(data.cravings) ? data.cravings.filter((c) => c && typeof c === 'object') : [];
   out.reflection = normalizeReflection(data.reflection);
   out.selfCare = normalizeSelfCare(data.selfCare);
   out.joy = normalizeJoy(data.joy);
@@ -378,7 +403,7 @@ export function derivedChecks(entry, photos, { weight } = {}) {
   }
   const filled = (v) => v !== '' && v !== null && v !== undefined;
   const goal = waterGoalMl(filled(entry.weight) ? entry.weight : weight);
-  const kcals = meals.map((m) => entry.meals[m]?.kcal);
+  const kcals = meals.map((m) => mealKcal(entry, m));
   const bed = inBedBy23(entry.bedtime);
   return {
     weigh: filled(entry.weight) && filled(entry.bodyFat),
@@ -389,6 +414,6 @@ export function derivedChecks(entry, photos, { weight } = {}) {
     veg5: colors.size >= 5,
     photos: meals.every((m) => photos.some((p) => p.meal === m)),
     relax: Number(entry.relaxMins) > 0,
-    kcal: kcals.every((k) => filled(k) && Number(k) <= MEAL_KCAL_LIMIT),
+    kcal: kcals.every((k) => k !== null && k <= MEAL_KCAL_LIMIT),
   };
 }

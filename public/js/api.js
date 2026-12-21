@@ -61,6 +61,12 @@ const cloudApi = {
     return next;
   },
 
+  async foodsRange(from, to) {
+    const id = await uid();
+    const rows = unwrap(await sb.from('entries').select('date, foods:data->foods').eq('user_id', id).gte('date', from).lte('date', to));
+    return rows.map((r) => ({ date: r.date, foods: r.foods ?? [] }));
+  },
+
   /** Daily summaries in a date range, with a photo count per day. */
   async entries(from, to) {
     const id = await uid();
