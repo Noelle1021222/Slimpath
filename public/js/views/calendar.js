@@ -3,11 +3,21 @@ import { api } from '../api.js';
 import { $, $$, esc, ring, countUp, revealOnScroll } from '../ui.js';
 import { icon } from '../icons.js';
 import {
-  PHASES, TOTAL_DAYS, CHECKLIST, schedule, locate, todayISO, addDays, diffDays, iso, parseISO, formatLong,
+  PHASES, TOTAL_DAYS, CHECKLIST, schedule, locate, todayISO, addDays, diffDays, iso, parseISO, formatLong, programMode,
 } from '../program.js';
+import { normalizeProfile } from '../profile.js';
 
 const MONTHS = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
 const EN_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+function freeHeroMarkup(today, nickname) {
+  return `
+    <p class="eyebrow">Today · ${esc(formatLong(today))}</p>
+    <h1 class="cal-title"><span class="phase-word" style="--c:var(--pen)">${nickname ? `${esc(nickname)}，今天好` : '今天好'}</span>
+      <span class="cal-sub">自由記錄</span></h1>
+    <p class="cal-motto">一次記一點就好，看的是長期的趨勢。</p>
+    <a class="btn btn-primary" href="#/day/${today}"><span>寫今天的日誌</span>${icon.arrow(20)}</a>`;
+}
 
 function heroMarkup(start, today) {
   const loc = locate(start, today);
@@ -63,7 +73,7 @@ function railMarkup(start, today, byDate) {
 function monthGrid(year, month, start, today, byDate) {
   const first = new Date(year, month, 1);
   const gridStart = iso(new Date(year, month, 1 - first.getDay()));
-  const phaseStarts = new Map(schedule(start).map((p) => [p.start, p]));
+  const phaseStarts = new Map(start ? schedule(start).map((p) => [p.start, p]) : []);
   const cells = [];
   for (let i = 0; i < 42; i++) {
     const date = addDays(gridStart, i);
@@ -81,7 +91,7 @@ function monthGrid(year, month, start, today, byDate) {
         <span class="day-num">${d.getDate()}</span>
         ${loc ? `<span class="day-meta">D${loc.day}</span>` : ''}
         ${startsPhase ? `<span class="day-flag">${startsPhase.name}</span>` : ''}
-        ${loc && (date <= today || e) ? `<span class="day-ring">${ring(score, { size: 30, stroke: 2.5 })}${e && score === 1 ? `<i>${icon.check(14)}</i>` : ''}</span>` : ''}
+        ${(loc || (!start && e)) && (date <= today || e) ? `<span class="day-ring">${ring(score, { size: 30, stroke: 2.5 })}${e && score === 1 ? `<i>${icon.check(14)}</i>` : ''}</span>` : ''}
         ${e ? `<span class="day-dots">${e.weight ? '<i class="dot w" title="體重"></i>' : ''}${e.photo_count ? '<i class="dot p" title="照片"></i>' : ''}${e.water_glasses >= 8 ? '<i class="dot h" title="喝水達標"></i>' : ''}</span>` : ''}
       </a>`);
   }
@@ -91,7 +101,7 @@ function monthGrid(year, month, start, today, byDate) {
 function streak(byDate, start, today) {
   let n = 0;
   let d = byDate.has(today) ? today : addDays(today, -1);
-  while (byDate.has(d) && d >= start) {
+  while (byDate.has(d) && (!start || d >= start)) {
     n++;
     d = addDays(d, -1);
   }
@@ -99,16 +109,19 @@ function streak(byDate, start, today) {
 }
 
 export async function renderCalendar(main, state, monthArg) {
-  const start = state.settings.startDate;
+  const free = programMode(state.settings) === 'free';
   const today = todayISO();
-  const end = addDays(start, TOTAL_DAYS - 1);
+  // 自由記錄 has no program range: use the last 12 weeks for the stats.
+  const start = free ? null : state.settings.startDate;
+  const end = free ? today : addDays(start, TOTAL_DAYS - 1);
+  const rangeStart = free ? addDays(today, -(TOTAL_DAYS - 1)) : start;
 
   let ym = /^\d{4}-\d{2}$/.test(monthArg || '') ? monthArg : null;
-  if (!ym) ym = (today < start ? start : today > end ? end : today).slice(0, 7);
+  if (!ym) ym = (free ? today : today < start ? start : today > end ? end : today).slice(0, 7);
   const [year, month] = ym.split('-').map(Number);
 
   // Fetch the whole program plus the visible month (which may sit outside it).
-  const from = [start, `${ym}-01`, addDays(`${ym}-01`, -7)].sort()[0];
+  const from = [rangeStart, `${ym}-01`, addDays(`${ym}-01`, -7)].sort()[0];
   const to = [end, `${ym}-31`, today].sort().at(-1);
   const rows = await api.entries(from, addDays(to, 7));
   const byDate = new Map(rows.map((r) => [r.date, r]));
@@ -117,7 +130,7 @@ export async function renderCalendar(main, state, monthArg) {
   const latest = weights.at(-1)?.weight ?? null;
   const base = state.settings.startWeight ?? weights[0]?.weight ?? null;
   const delta = latest !== null && base !== null ? latest - base : null;
-  const logged = rows.filter((r) => r.date >= start && r.date <= end);
+  const logged = rows.filter((r) => r.date >= rangeStart && r.date <= end);
   const avgWater = logged.length ? logged.reduce((n, r) => n + (r.water_glasses || 0), 0) / logged.length : null;
 
   const prev = new Date(year, month - 2, 1);
@@ -127,7 +140,7 @@ export async function renderCalendar(main, state, monthArg) {
 
   main.innerHTML = `
   <section class="wrap cal-hero">
-    <div class="cal-hero-copy" data-reveal>${heroMarkup(start, today)}</div>
+    <div class="cal-hero-copy" data-reveal>${free ? freeHeroMarkup(today, normalizeProfile(state.settings.profile).nickname) : heroMarkup(start, today)}</div>
     <div class="stat-grid" data-reveal>
       <div class="stat">
         <span class="stat-label">${icon.scale(16)} 目前體重</span>
@@ -148,9 +161,9 @@ export async function renderCalendar(main, state, monthArg) {
     </div>
   </section>
 
-  <section class="wrap" data-reveal>
+  ${free ? '' : `<section class="wrap" data-reveal>
     ${railMarkup(start, today, byDate)}
-  </section>
+  </section>`}
 
   <section class="wrap cal-section">
     <div class="sheet cal-sheet" data-reveal>
@@ -168,7 +181,7 @@ export async function renderCalendar(main, state, monthArg) {
       <div class="weekdays" aria-hidden="true">${['日', '一', '二', '三', '四', '五', '六'].map((w) => `<span>${w}</span>`).join('')}</div>
       <div class="month" id="month">${monthGrid(year, month - 1, start, today, byDate)}</div>
       <footer class="legend">
-        ${PHASES.map((p) => `<span class="legend-item"><i style="background:${p.color}"></i>${p.name} ${p.weeks} 週</span>`).join('')}
+        ${free ? '' : PHASES.map((p) => `<span class="legend-item"><i style="background:${p.color}"></i>${p.name} ${p.weeks} 週</span>`).join('')}
         <span class="legend-item"><i class="dot w"></i>體重</span>
         <span class="legend-item"><i class="dot p"></i>照片</span>
         <span class="legend-item"><i class="dot h"></i>喝水達標</span>

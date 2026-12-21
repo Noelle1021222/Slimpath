@@ -2,7 +2,7 @@
 import { api, auth, isConfigured } from './api.js';
 import { $, toast } from './ui.js';
 import { icon } from './icons.js';
-import { todayISO } from './program.js';
+import { todayISO, programMode } from './program.js';
 import { renderAuth, renderSetup } from './views/auth.js';
 import { renderOnboarding } from './views/onboarding.js';
 import { renderWelcome } from './views/welcome.js';
@@ -42,7 +42,7 @@ function renderNav(route) {
       const active = n.match(route);
       return `<a class="${cls}${active ? ' is-active' : ''}" href="${href}"${active ? ' aria-current="page"' : ''}>${icon[n.icon](20)}<span>${n.label}</span></a>`;
     }).join('');
-  const hidden = !state.session || !state.settings.startDate;
+  const hidden = !state.session || !programMode(state.settings);
   $('#nav').innerHTML = hidden ? '' : links('nav-link');
   $('#tabbar').innerHTML = hidden ? '' : links('tab-link');
   document.body.classList.toggle('no-program', hidden);
@@ -59,7 +59,7 @@ async function route() {
   const token = ++renderToken;
   const [name = '', arg] = location.hash.replace(/^#\/?/, '').split('/');
   const main = $('#main');
-  const hasProgram = Boolean(state.settings.startDate);
+  const hasProgram = Boolean(programMode(state.settings));
 
   let view;
   let navRoute = '';

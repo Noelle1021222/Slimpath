@@ -101,3 +101,15 @@ test('protein ideas follow diet and allergies', () => {
   assert.ok(!proteinIdeas(normalizeProfile({ diet: 'lacto-ovo' })).some((f) => /雞|魚/.test(f)));
   assert.ok(!proteinIdeas(normalizeProfile({ allergies: ['蛋', '大豆'] })).some((f) => /蛋|豆/.test(f)));
 });
+
+test('program mode: course, free, or not chosen; old data with a start date stays on the course', async () => {
+  const { programMode, checklistOn, FREE_CHECKLIST, ADAPT_CHECKLIST, CHECKLIST } = await import('../public/js/program.js');
+  assert.equal(programMode({}), null);
+  assert.equal(programMode({ startDate: '2026-12-07' }), 'course');
+  assert.equal(programMode({ startDate: '2026-12-07', program: 'course' }), 'course');
+  assert.equal(programMode({ program: 'free' }), 'free');
+  assert.equal(programMode({ program: 'free', startDate: '2026-12-07' }), 'free');
+  assert.equal(checklistOn({ program: 'free', startDate: '2026-12-07' }, '2026-12-08'), FREE_CHECKLIST);
+  assert.equal(checklistOn({ startDate: '2026-12-07' }, '2026-12-08'), ADAPT_CHECKLIST);
+  assert.equal(checklistOn({ startDate: '2026-12-07' }, '2026-12-30'), CHECKLIST);
+});

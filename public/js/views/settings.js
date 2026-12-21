@@ -3,14 +3,15 @@ import { api, auth, isLocal } from '../api.js';
 import { $, esc, toast, revealOnScroll } from '../ui.js';
 import { icon } from '../icons.js';
 import { ai, AI_MODELS } from '../ai.js';
-import { schedule, formatLong } from '../program.js';
+import { schedule, formatLong, programMode, TOTAL_DAYS } from '../program.js';
 import { navigate, refreshSettings } from '../app.js';
 import { normalizeProfile } from '../profile.js';
 import { profileSections, readProfile, bindProfileForm, saveProfile } from './profile-form.js';
 
 export async function renderSettings(main, state) {
   const s = state.settings;
-  const phases = schedule(s.startDate);
+  const free = programMode(s) === 'free';
+  const phases = free ? [] : schedule(s.startDate);
   const prof = normalizeProfile(s.profile);
 
   main.innerHTML = `
@@ -36,11 +37,19 @@ export async function renderSettings(main, state) {
 
     <div class="settings-grid">
       <div class="sheet" data-reveal>
-        <header class="block-head"><p class="eyebrow">Schedule</p><h2 class="h2">目前的計畫</h2></header>
+        <header class="block-head"><p class="eyebrow">Mode</p><h2 class="h2">使用方式</h2></header>
+        ${free ? `
+        <p class="account-email">${icon.leaf(16)}<span>自由記錄</span></p>
+        <p class="muted small">不跟任何課程，依照你自己的目標記錄與提醒。有參加醬汁計劃的話，可以改成跟著課程走，行事曆會排入三個階段。</p>
+        <div class="btn-row"><a class="btn btn-ghost" href="#/start">${icon.calendar(18)}<span>改成跟著醬汁計劃</span></a></div>` : `
+        <p class="account-email">${icon.calendar(16)}<span>跟著醬汁計劃（${TOTAL_DAYS} 天）</span></p>
         <ul class="sched">
           ${phases.map((p) => `<li style="--c:${p.color}"><span class="sched-name">${p.name}</span><span class="muted">${formatLong(p.start)}<br/>→ ${formatLong(p.end)}</span></li>`).join('')}
         </ul>
-        <a class="btn btn-ghost" href="#/start">${icon.calendar(18)}<span>更改開始日</span></a>
+        <div class="btn-row">
+          <a class="btn btn-ghost" href="#/start">${icon.calendar(18)}<span>更改開始日</span></a>
+          <button class="btn btn-ghost" type="button" id="toFreeBtn">${icon.leaf(18)}<span>改成自由記錄</span></button>
+        </div>`}
       </div>
 
       <form class="sheet ai-settings" id="aiForm" data-reveal autocomplete="off">
@@ -79,9 +88,6 @@ export async function renderSettings(main, state) {
           <button class="btn btn-ghost" type="button" id="exportBtn">${icon.download(18)}<span>匯出 JSON</span></button>
           <button class="btn btn-ghost" type="button" id="signOutBtn">登出</button>
         </div>`}
-        <hr class="rule" />
-        <button class="btn btn-danger" type="button" id="resetBtn">重設計畫</button>
-        <p class="muted small">重設只會清除開始日，已記錄的每日資料仍保留在資料庫中。</p>
       </div>
     </div>
   </section>`;
@@ -157,11 +163,16 @@ export async function renderSettings(main, state) {
     location.hash = '#/';
   });
 
-  $('#resetBtn', main).addEventListener('click', async () => {
-    if (!confirm('確定要重設計畫嗎？每日紀錄不會被刪除。')) return;
-    await api.saveSettings({ startDate: null });
-    await refreshSettings();
-    navigate('#/');
+  $('#toFreeBtn', main)?.addEventListener('click', async () => {
+    if (!confirm('改成自由記錄？行事曆不再顯示三個階段，課程的檢核和規則也會隱藏。已記錄的資料都會保留，之後也可以再改回來。')) return;
+    try {
+      await api.saveSettings({ program: 'free' });
+      await refreshSettings();
+      toast('已改成自由記錄', 'success');
+      navigate('#/settings');
+    } catch (err) {
+      toast(err.message, 'error');
+    }
   });
 
   revealOnScroll(main);
