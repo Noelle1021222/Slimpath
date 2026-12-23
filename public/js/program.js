@@ -87,7 +87,24 @@ export const ADAPT_CHECKLIST = [
   { id: 'positive', label: '保持正向心態，鼓勵與支持隊友' },
 ];
 
-export const checklistFor = (phaseId) => (phaseId === 'adapt' ? ADAPT_CHECKLIST : CHECKLIST);
+// 自由記錄 (no course): general habits only, so nothing course-specific shows up.
+export const FREE_CHECKLIST = [
+  { id: 'weigh', label: '記錄體重 / 體脂' },
+  { id: 'water', label: '喝足水量' },
+  { id: 'photos', label: '三餐拍照記錄' },
+  { id: 'sleep7', label: '睡滿 7 個小時' },
+  { id: 'relax', label: '放鬆與排解壓力' },
+];
+
+export const checklistFor = (phaseId) => (phaseId === 'free' ? FREE_CHECKLIST : phaseId === 'adapt' ? ADAPT_CHECKLIST : CHECKLIST);
+
+/**
+ * How this person uses the app: 'course' (醬汁計劃, three phases from a start date),
+ * 'free' (自由記錄, no course) or null (not chosen yet). Older data with a start date is the course.
+ */
+export const programMode = (s) => (s?.program === 'free' ? 'free' : s?.startDate ? 'course' : null);
+/** The checklist for one date under these settings. */
+export const checklistOn = (s, date) => (programMode(s) === 'free' ? FREE_CHECKLIST : checklistFor(locate(s?.startDate, date)?.phase.id));
 const ALL_CHECK_IDS = [...new Set([...CHECKLIST, ...ADAPT_CHECKLIST].map((c) => c.id))];
 
 export const MEAL_KCAL_LIMIT = 600;

@@ -3,7 +3,7 @@ import { api } from '../api.js';
 import { $, $$, toast, revealOnScroll } from '../ui.js';
 import { icon } from '../icons.js';
 import { normalizeProfile, estimateTargets } from '../profile.js';
-import { todayISO } from '../program.js';
+import { todayISO, programMode } from '../program.js';
 import { profileSections, readProfile, bindProfileForm, saveProfile } from './profile-form.js';
 import { navigate, refreshSettings } from '../app.js';
 
@@ -72,7 +72,7 @@ export async function renderWelcome(main, state) {
       await saveProfile(api, state.settings, profile);
       await refreshSettings();
       toast(setup === 'done' ? '設定完成 ✦' : '好，之後可以到「設定」補上', 'success');
-      navigate(state.settings.startDate ? `#/day/${todayISO()}` : '#/start');
+      navigate(programMode(state.settings) ? `#/day/${todayISO()}` : '#/start');
     } catch (err) {
       toast(err.message, 'error');
     }

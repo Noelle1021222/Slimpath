@@ -1,8 +1,9 @@
-// Onboarding: choose a start date and lay the three phases onto the calendar.
+// Onboarding: choose how to use the app (自由記錄 or the 醬汁計劃 course);
+// for the course, choose a start date and lay the three phases onto the calendar.
 import { api } from '../api.js';
 import { $, $$, esc, toast, revealOnScroll, wave } from '../ui.js';
 import { icon } from '../icons.js';
-import { PHASES, TOTAL_DAYS, ADAPT_CHECKLIST, schedule, todayISO, addDays, formatShort, parseISO, weekdayLabel } from '../program.js';
+import { PHASES, TOTAL_DAYS, ADAPT_CHECKLIST, schedule, todayISO, addDays, formatShort, parseISO, weekdayLabel, programMode } from '../program.js';
 import { navigate, refreshSettings } from '../app.js';
 import { normalizeProfile } from '../profile.js';
 
@@ -34,11 +35,55 @@ function timelineMarkup(start) {
     <p class="tl-foot">完成日 <strong>${formatShort(addDays(start, TOTAL_DAYS - 1))}</strong> · 共 ${TOTAL_DAYS} 天</p>`;
 }
 
+/** First time (nothing chosen yet): pick 自由記錄 or the course. Otherwise straight to the course form. */
 export async function renderOnboarding(main, state) {
+  if (programMode(state.settings)) return renderCourseStart(main, state);
+  main.innerHTML = `
+  <section class="wrap choose">
+    <header data-reveal>
+      <p class="eyebrow">How to use</p>
+      <h1 class="h1">要怎麼使用 Slimpath？</h1>
+      <p class="muted">之後可以在「設定」更改，已經記錄的資料都會保留。</p>
+    </header>
+    <div class="choose-grid">
+      <button type="button" class="sheet choose-card" data-choose="free" data-reveal>
+        <span class="choose-ico">${icon.leaf(26)}</span>
+        <span class="choose-title">自由記錄</span>
+        <span class="choose-text">不跟任何課程。每天記錄飲食、熱量、蛋白質、睡眠、喝水和心情，依照你自己的目標提醒。</span>
+        <span class="choose-go">適合大多數人 ${icon.arrow(18)}</span>
+      </button>
+      <button type="button" class="sheet choose-card" data-choose="course" data-reveal>
+        <span class="choose-ico">${icon.calendar(26)}</span>
+        <span class="choose-title">跟著醬汁計劃</span>
+        <span class="choose-text">給參加醬汁計劃課程的人：選開始日，調適期、戒斷期、穩定期共 ${TOTAL_DAYS} 天排進行事曆，每天照課程檢核。</span>
+        <span class="choose-go">選開始日 ${icon.arrow(18)}</span>
+      </button>
+    </div>
+  </section>`;
+  main.onclick = async (e) => {
+    const b = e.target.closest('[data-choose]');
+    if (!b) return;
+    if (b.dataset.choose === 'course') return renderCourseStart(main, state);
+    b.disabled = true;
+    try {
+      await api.saveSettings({ program: 'free' });
+      await refreshSettings();
+      navigate(`#/day/${todayISO()}`);
+    } catch (err) {
+      toast(err.message, 'error');
+      b.disabled = false;
+    }
+  };
+  revealOnScroll(main);
+}
+
+async function renderCourseStart(main, state) {
+  main.onclick = null;
   const s = state.settings;
   const today = todayISO();
   const initial = s.startDate || nextMonday(today);
   const isEdit = Boolean(s.startDate);
+  const switching = programMode(s) === 'free';
   const prof = normalizeProfile(s.profile);
 
   main.innerHTML = `
@@ -92,7 +137,7 @@ export async function renderOnboarding(main, state) {
         <button class="btn btn-primary btn-block" type="submit">
           <span>${isEdit ? '更新行事曆' : '排入行事曆'}</span>${icon.arrow(20)}
         </button>
-        ${isEdit ? '<a class="btn btn-ghost btn-block" href="#/">取消</a>' : ''}
+        ${isEdit || switching ? `<a class="btn btn-ghost btn-block" href="${switching ? '#/settings' : '#/'}">取消</a>` : ''}
       </form>
     </div>
   </section>
@@ -143,6 +188,7 @@ export async function renderOnboarding(main, state) {
     try {
       await api.saveSettings({
         startDate: dateInput.value,
+        program: 'course',
         startWeight: n(form.startWeight.value),
         goalWeight: n(form.goalWeight.value),
         // The profile's goal weight is the same number; keep the two in step.

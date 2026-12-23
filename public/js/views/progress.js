@@ -4,10 +4,10 @@ import { $, $$, esc, toast, countUp, revealOnScroll } from '../ui.js';
 import { icon, face } from '../icons.js';
 import {
   PHASES, TOTAL_DAYS, CHECKLIST, MOODS, JOY_KINDS, schedule, locate, addDays, diffDays, todayISO, formatShort,
-  weekDates, weekStart, weekdayLabel, joyWeek,
+  weekDates, weekStart, weekdayLabel, joyWeek, programMode,
 } from '../program.js';
 
-function trendChart(rows, start, settings) {
+function trendChart(rows, start, settings, free = false) {
   const W = 960;
   const H = 340;
   const pad = { l: 48, r: 56, t: 28, b: 36 };
@@ -47,7 +47,7 @@ function trendChart(rows, start, settings) {
   const wPath = smooth(wPts);
   const area = wPts.length > 1 ? `${wPath} L${wPts.at(-1)[0]},${pad.t + ih} L${wPts[0][0]},${pad.t + ih} Z` : '';
 
-  const bands = schedule(start)
+  const bands = free ? '' : schedule(start)
     .map((p) => {
       const x0 = x(p.start);
       const x1 = p.end === addDays(start, TOTAL_DAYS - 1) ? pad.l + iw : x(addDays(p.end, 1));
@@ -162,9 +162,11 @@ function mountJoyWeek(host) {
 
 export async function renderProgress(main, state) {
   const s = state.settings;
-  const start = s.startDate;
-  const end = addDays(start, TOTAL_DAYS - 1);
+  const free = programMode(s) === 'free';
   const today = todayISO();
+  // 自由記錄: the last 12 weeks instead of the course's 84 days.
+  const start = free ? addDays(today, -(TOTAL_DAYS - 1)) : s.startDate;
+  const end = free ? today : addDays(start, TOTAL_DAYS - 1);
   const rows = await api.entries(start, end);
   const byDate = new Map(rows.map((r) => [r.date, r]));
 
@@ -175,7 +177,10 @@ export async function renderProgress(main, state) {
   const lost = firstW !== null && lastW !== null ? firstW - lastW : null;
   const fatDelta = fs.length > 1 ? fs.at(-1).body_fat - fs[0].body_fat : null;
   const toGoal = s.goalWeight && lastW !== null ? lastW - s.goalWeight : null;
-  const elapsed = Math.max(0, Math.min(TOTAL_DAYS, diffDays(today, start) + 1));
+  const firstLogged = rows.map((r) => r.date).sort()[0];
+  const elapsed = free
+    ? (firstLogged ? Math.min(TOTAL_DAYS, diffDays(today, firstLogged) + 1) : 0)
+    : Math.max(0, Math.min(TOTAL_DAYS, diffDays(today, start) + 1));
   const avg = (k) => (rows.length ? rows.reduce((n, r) => n + (r[k] || 0), 0) / rows.length : null);
   const completion = rows.length ? rows.reduce((n, r) => n + r.checklist_done / (r.checklist_total || CHECKLIST.length), 0) / Math.max(elapsed, 1) : 0;
   const moodCounts = Object.fromEntries(MOODS.map((m) => [m.id, rows.filter((r) => r.mood === m.id).length]));
@@ -186,10 +191,10 @@ export async function renderProgress(main, state) {
     const col = [];
     for (let d = 0; d < 7; d++) {
       const date = addDays(start, w * 7 + d);
-      const loc = locate(start, date);
+      const loc = free ? null : locate(start, date);
       const e = byDate.get(date);
       const score = e ? e.checklist_done / (e.checklist_total || CHECKLIST.length) : 0;
-      col.push(`<a class="heat-cell ${e ? 'has' : ''} ${date > today ? 'future' : ''} ${date === today ? 'now' : ''}" href="#/day/${date}" style="--c:${loc.phase.color};--s:${score.toFixed(2)}" title="${date} · ${e ? `${e.checklist_done}/${e.checklist_total || CHECKLIST.length}` : '未紀錄'}"></a>`);
+      col.push(`<a class="heat-cell ${e ? 'has' : ''} ${date > today ? 'future' : ''} ${date === today ? 'now' : ''}" href="#/day/${date}" style="--c:${loc ? loc.phase.color : 'var(--pen)'};--s:${score.toFixed(2)}" title="${date} · ${e ? `${e.checklist_done}/${e.checklist_total || CHECKLIST.length}` : '未紀錄'}"></a>`);
     }
     heat.push(`<div class="heat-col"><span class="heat-w">W${w + 1}</span>${col.join('')}</div>`);
   }
@@ -197,7 +202,7 @@ export async function renderProgress(main, state) {
   main.innerHTML = `
   <section class="wrap prog-hero">
     <div data-reveal>
-      <p class="eyebrow">Progress · Day ${Math.max(elapsed, 0)} / ${TOTAL_DAYS}</p>
+      <p class="eyebrow">${free ? 'Progress · 最近 12 週' : `Progress · Day ${Math.max(elapsed, 0)} / ${TOTAL_DAYS}`}</p>
       <h1 class="h0">你的進度</h1>
     </div>
     <div class="big-stats" data-reveal>
@@ -219,7 +224,7 @@ export async function renderProgress(main, state) {
       <div class="big-stat">
         <span class="stat-label">檢核達成率</span>
         <span class="big-num"><b data-count="${Math.round(completion * 100)}">${Math.round(completion * 100)}</b><small>%</small></span>
-        <span class="muted">團長說：做到 80% 就很棒</span>
+        <span class="muted">${free ? '做到 80% 就很棒' : '團長說：做到 80% 就很棒'}</span>
       </div>
     </div>
   </section>
@@ -230,15 +235,15 @@ export async function renderProgress(main, state) {
         <div><p class="eyebrow">Trend</p><h2 class="h2">體重與體脂</h2></div>
         <div class="chart-key"><span><i class="k weight"></i>體重 kg</span><span><i class="k fat"></i>體脂 %</span></div>
       </header>
-      ${ws.length || fs.length ? trendChart(rows, start, s) : `<div class="chart-empty">${icon.chart(32)}<p>在日誌裡填入體重、體脂，趨勢就會出現在這裡。</p><a class="btn btn-primary" href="#/day/${today}"><span>去記錄</span>${icon.arrow(18)}</a></div>`}
+      ${ws.length || fs.length ? trendChart(rows, start, s, free) : `<div class="chart-empty">${icon.chart(32)}<p>在日誌裡填入體重、體脂，趨勢就會出現在這裡。</p><a class="btn btn-primary" href="#/day/${today}"><span>去記錄</span>${icon.arrow(18)}</a></div>`}
     </div>
   </section>
 
   <section class="wrap prog-grid">
     <div class="sheet heat-sheet" data-reveal>
-      <header class="block-head"><p class="eyebrow">84 Days</p><h2 class="h2">每日檢核熱度</h2></header>
+      <header class="block-head"><p class="eyebrow">${free ? 'Last 12 weeks' : '84 Days'}</p><h2 class="h2">每日檢核熱度</h2></header>
       <div class="heat">${heat.join('')}</div>
-      <div class="heat-legend">${PHASES.map((p) => `<span><i style="background:${p.color}"></i>${p.name}</span>`).join('')}<span class="muted">顏色越深＝完成越多</span></div>
+      <div class="heat-legend">${free ? '' : PHASES.map((p) => `<span><i style="background:${p.color}"></i>${p.name}</span>`).join('')}<span class="muted">顏色越深＝完成越多</span></div>
     </div>
     <div class="side-stats">
       <div class="sheet mini" data-reveal>

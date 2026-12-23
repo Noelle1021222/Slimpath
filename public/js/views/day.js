@@ -7,7 +7,7 @@ import { $, $$, esc, toast, ring, revealOnScroll, wave, debounce } from '../ui.j
 import { icon, art, moon, glass, face } from '../icons.js';
 import {
   TOTAL_DAYS, MEALS, SNACK, MOODS, MEAL_KCAL_LIMIT,
-  normalizeEntry, derivedChecks, locate, addDays, formatLong, todayISO, checklistScore, checklistFor, waterGoalMl, parseISO,
+  normalizeEntry, derivedChecks, locate, addDays, formatLong, todayISO, checklistScore, checklistFor, waterGoalMl, parseISO, programMode,
   JOY_KINDS, normalizeFood,
 } from '../program.js';
 import { normalizeProfile, mealKcal, foodsOf, matchAvoid, avoidCounts } from '../profile.js';
@@ -282,7 +282,8 @@ export async function renderDay(main, state, date) {
   flushPending(); // the previous day's edits go to the previous day's row
   current = null;
   await byDate.get(date)?.idle(); // a save of this same date may still be in flight
-  const start = state.settings.startDate;
+  const free = programMode(state.settings) === 'free'; // 自由記錄: no course rules on this page
+  const start = free ? null : state.settings.startDate;
   const loc = locate(start, date);
   const res = await api.entry(date);
   const entry = normalizeEntry(res.data);
@@ -291,10 +292,10 @@ export async function renderDay(main, state, date) {
   const aiState = {}; // meal id -> { status: 'loading' | 'error', error }
   const isStable = loc?.phase.id === 'stable';
   const isAdapt = loc?.phase.id === 'adapt';
-  const items = checklistFor(loc?.phase.id);
+  const items = checklistFor(free ? 'free' : loc?.phase.id);
   const today = todayISO();
   const isSaturday = parseISO(date).getDay() === 6;
-  const weekRows = isSaturday ? await api.entries(addDays(date, -6), date) : [];
+  const weekRows = isSaturday && !free ? await api.entries(addDays(date, -6), date) : [];
   const prof = normalizeProfile(state.settings.profile);
   const baseWeight = prof.weightKg ?? state.settings.startWeight;
   // 想少吃 counts for this week from the other days (today's are counted live).
@@ -310,7 +311,8 @@ export async function renderDay(main, state, date) {
   const metaLine = loc
     ? `<span class="phase-pill" style="--c:${loc.phase.color}">${loc.phase.name}</span>
        <span>第 <b>${loc.week}</b> 週</span><span>第 <b>${loc.dayOfWeek}</b> 天</span><span class="muted">Day ${loc.day} / ${TOTAL_DAYS}</span>`
-    : `<span class="phase-pill off">計畫外</span>`;
+    : free ? `<span class="phase-pill free">自由記錄</span>${prof.nickname ? `<span>${esc(prof.nickname)}，今天也好好照顧自己</span>` : ''}`
+      : `<span class="phase-pill off">計畫外</span>`;
 
   main.innerHTML = `
   <section class="wrap day-head">
@@ -325,7 +327,7 @@ export async function renderDay(main, state, date) {
     </nav>
     <div class="day-title-row">
       <div>
-        <p class="eyebrow">醬汁計劃${loc ? ` — ${loc.phase.name}` : ''} · Daily Journal</p>
+        <p class="eyebrow">${free ? '' : `醬汁計劃${loc ? ` — ${loc.phase.name}` : ''} · `}Daily Journal</p>
         <h1 class="day-title">生活日誌</h1>
         ${wave('day-wave')}
         <p class="day-meta-line">${metaLine}</p>
@@ -359,7 +361,7 @@ export async function renderDay(main, state, date) {
     </div>
   </section>
 
-  <div class="wrap day-layout">
+  <div class="wrap day-layout${free ? ' is-free' : ''}">
     <div class="day-main">
       <section class="block" aria-labelledby="mealsTitle">
         <header class="block-head" data-reveal>
@@ -450,7 +452,7 @@ export async function renderDay(main, state, date) {
       </section>
     </div>
 
-    <aside class="day-aside">${isSaturday ? weeklyMarkup(weekRows) : ''}${guideMarkup(loc, state.settings)}</aside>
+    ${free ? '' : `<aside class="day-aside">${isSaturday ? weeklyMarkup(weekRows) : ''}${guideMarkup(loc, state.settings)}</aside>`}
   </div>
 
   <div class="save-pill" id="savePill" data-state="idle" role="status" aria-live="polite">

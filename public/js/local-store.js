@@ -1,6 +1,6 @@
 // Local mode: the same data interface as api.js, stored in this browser's IndexedDB.
 // Nothing leaves the device; clearing the browser's site data deletes it.
-import { CHECKLIST, summariseEntry, todayISO, checklistFor, locate } from './program.js';
+import { CHECKLIST, summariseEntry, todayISO, checklistOn } from './program.js';
 
 const DB_NAME = 'slimpath';
 const DB_VERSION = 1;
@@ -157,7 +157,7 @@ export const localApi = {
       st.kv.put(settings, 'settings');
       for (const e of entries) {
         const data = e.data && typeof e.data === 'object' ? e.data : {};
-        const items = settings.startDate ? checklistFor(locate(settings.startDate, e.date)?.phase.id) : CHECKLIST;
+        const items = checklistOn(settings, e.date);
         st.entries.put({ date: e.date, data, summary: summariseEntry(data, items), updated_at: e.updated_at || new Date().toISOString() });
       }
       for (const p of photos) st.photos.put(p);
