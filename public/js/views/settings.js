@@ -53,6 +53,12 @@ export async function renderSettings(main, state) {
         </div>`}
       </div>
 
+      <div class="sheet" data-reveal>
+        <header class="block-head"><p class="eyebrow">Batch stamp</p><h2 class="h2">批次壓日期</h2></header>
+        <p class="muted small">一次選好多張餐點照片，從你設定的日期開始，依序壓上日期和早餐／午餐／晚餐，再一次分享到群組。照片不會上傳，也不會存進日誌。</p>
+        <div class="btn-row"><a class="btn btn-ghost" href="batch.html">${icon.camera(18)}<span>打開批次壓日期</span></a></div>
+      </div>
+
       <div class="sheet" id="installCard" data-reveal>
         <header class="block-head"><p class="eyebrow">App</p><h2 class="h2">加到主畫面</h2></header>
         <p class="muted small">像 App 一樣從主畫面一點就開、全螢幕使用，沒有網路也能記錄（照片估熱量除外）。</p>

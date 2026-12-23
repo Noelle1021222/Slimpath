@@ -75,7 +75,9 @@ self.addEventListener('fetch', (event) => {
 
   if (request.mode === 'navigate') {
     // Always try for the newest page; offline, open the saved one.
-    event.respondWith(networkFirst(request, SHELL));
+    // The journal (index) shares one key; other pages (batch.html) keep their own.
+    const isShell = url.pathname.endsWith('/') || url.pathname.endsWith('/index.html');
+    event.respondWith(networkFirst(request, isShell ? SHELL : url.origin + url.pathname));
     return;
   }
   // Deployed files carry ?v=<commit>, so a cached copy is always the right one.

@@ -372,6 +372,7 @@ export async function renderDay(main, state, date) {
           <h2 class="h2" id="mealsTitle">三餐紀錄</h2>
           <p class="kcal-total" id="kcalTotal"></p>
           <button type="button" class="chip dl-all" id="dlAll" data-action="photo-dl-all" hidden>${icon.download(16)}<span></span></button>
+          <a class="chip dl-all" href="batch.html">${icon.camera(16)}<span>一次壓多天的照片</span></a>
         </header>
         <div class="meals" id="meals">
           ${MEALS.map((m) => mealMarkup(m, entry.meals[m.id], photos, { showStarch: isStable })).join('')}
