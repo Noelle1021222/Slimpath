@@ -671,6 +671,11 @@ main:focus { outline: none; }
 .numbers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
 .num-card { display: grid; gap: 6px; padding: 18px 20px; cursor: text; transition: box-shadow 0.3s; }
 .num-card:focus-within { box-shadow: 0 0 0 2px var(--pen), var(--shadow); }
+.weight-hint { display: flex; align-items: flex-start; gap: 8px; margin: 12px 4px 0; font-size: 14px; line-height: 1.65; color: var(--ink-2); }
+.weight-hint svg { flex: none; margin-top: 4px; color: var(--ink-3); }
+.weight-hint span { flex: 1; }
+.weight-hint b { font: 400 19px/1 var(--latin); color: var(--ink); }
+.weight-hint a { flex: none; color: var(--pen); font-weight: 500; padding: 2px 0; }
 .num-label { font-size: 13px; color: var(--ink-2); letter-spacing: 0.06em; }
 .num-row { display: flex; align-items: baseline; gap: 8px; border-bottom: 1.5px solid var(--line); padding-bottom: 4px; }
 .num-input { width: 100%; min-width: 0; border: 0; background: none; padding: 0; font: 400 44px/1.05 var(--latin); font-variant-numeric: tabular-nums; -moz-appearance: textfield; appearance: textfield; }
@@ -876,10 +881,41 @@ main:focus { outline: none; }
 .trend .line { fill: none; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; animation: draw 1.6s var(--ease) forwards; }
 .trend .line.weight { stroke: var(--ink); stroke-width: 2.5; }
 .trend .line.fat { stroke: var(--pen); stroke-width: 2; stroke-dasharray: 0.012 0.008; animation: none; }
-.trend .pt { fill: var(--card); stroke: var(--ink); stroke-width: 1.6; }
+.trend .pt { fill: var(--card); stroke: var(--ink-3); stroke-width: 1.4; opacity: .8; }
+.trend .line.proj { stroke: var(--good); stroke-width: 2; stroke-dasharray: 2 7; animation: none; opacity: .9; }
+.k.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--card); border: 1.4px solid var(--ink-3); }
+.k.proj { background: repeating-linear-gradient(90deg, var(--good) 0 3px, transparent 3px 8px); }
+.chart-key { flex-wrap: wrap; row-gap: 6px; }
+
+/* trend summary above the chart */
+.trend-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; margin: 6px 0 18px; border-block: 1px solid var(--line-2); }
+.ts-item { display: grid; gap: 4px; padding: 14px 18px; border-left: 1px solid var(--line-2); align-content: start; }
+.ts-item:first-child { border-left: 0; padding-left: 0; }
+.ts-item b { font: 400 clamp(28px, 3.4vw, 40px)/1.05 var(--latin); font-variant-numeric: tabular-nums; display: flex; align-items: baseline; gap: 4px; }
+.ts-item b small { font: 400 14px var(--sans); color: var(--ink-3); }
+.ts-item b.ts-date { font: 700 clamp(17px, 2vw, 22px)/1.3 var(--serif); }
+.ts-item b.ts-date a { color: var(--pen); }
+.ts-item b.steady, .ts-item b.at-goal { color: var(--good); }
+.ts-item b.fast, .ts-item b.away { color: var(--adapt); }
+.ts-advice { grid-column: 1 / -1; margin: 0; padding: 12px 0 14px; border-top: 1px solid var(--line-2); color: var(--ink-2); font-size: 14px; line-height: 1.7; }
+@media (max-width: 640px) {
+  .trend-strip { grid-template-columns: 1fr 1fr; }
+  .ts-item:nth-child(3) { grid-column: 1 / -1; border-left: 0; padding-left: 0; border-top: 1px solid var(--line-2); }
+  .ts-item:nth-child(2) { padding-right: 0; }
+}
 .trend .pt-last { fill: var(--ink); stroke: var(--card); stroke-width: 3; }
 .trend .goal { stroke: var(--good); stroke-width: 1.5; stroke-dasharray: 6 6; }
 .trend .goal-label { font: 500 12px var(--sans); fill: var(--good); }
+@media (max-width: 640px) {
+  /* the chart is drawn at 960 units wide; keep its labels readable on a phone */
+  .trend .axis { font-size: 25px; }
+  .trend .goal-label, .trend .band-label { font-size: 24px; }
+  .trend .pt { r: 6; stroke-width: 2.4; }
+  .trend .pt-last { r: 11; }
+  .trend .line.weight { stroke-width: 5; }
+  .trend .line.proj { stroke-width: 4; stroke-dasharray: 4 12; }
+  .trend .line.fat { stroke-width: 4; }
+}
 .chart-empty { display: grid; justify-items: center; gap: 12px; padding: 48px 16px; text-align: center; color: var(--ink-3); }
 
 .prog-grid { display: grid; grid-template-columns: 1.6fr 1fr; gap: 16px; align-items: start; }
@@ -1287,3 +1323,24 @@ legend { padding: 0; }
 .phase-pill.free { background: var(--pen); }
 .day-layout.is-free { grid-template-columns: minmax(0, 1fr); }
 @media (max-width: 640px) { .choose-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------- install to home screen ---------- */
+.install-help { display: grid; gap: 12px; justify-items: start; }
+.install-steps { margin: 0; padding-left: 1.4em; display: grid; gap: 8px; font-size: 15px; line-height: 1.6; color: var(--ink-2); }
+.install-steps b { color: var(--ink); }
+.install-ok { display: flex; gap: 8px; align-items: flex-start; margin: 0; color: var(--good); font-weight: 500; line-height: 1.6; }
+.install-ok svg { flex: none; margin-top: 3px; }
+.install-tip {
+  position: fixed; z-index: 59; left: 12px; right: 12px;
+  bottom: calc(92px + env(safe-area-inset-bottom));
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 10px; align-items: center;
+  padding: 10px 8px 10px 12px; border-radius: 18px;
+  background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow-lg);
+  animation: pop 0.45s var(--spring);
+}
+body.no-program .install-tip { bottom: calc(14px + env(safe-area-inset-bottom)); }
+.install-tip img { border-radius: 9px; }
+.install-tip p { margin: 0; display: grid; gap: 2px; font-size: 13px; line-height: 1.45; color: var(--ink-2); }
+.install-tip p b { font-size: 14px; color: var(--ink); }
+@media (max-width: 760px) { body:has(.install-tip) .save-pill { bottom: calc(166px + env(safe-area-inset-bottom)); } }
+@media (min-width: 761px) { .install-tip { left: auto; right: 24px; bottom: 24px; width: 420px; } }

@@ -4,23 +4,28 @@ import { $, $$, esc, toast, countUp, revealOnScroll } from '../ui.js';
 import { icon, face } from '../icons.js';
 import {
   PHASES, TOTAL_DAYS, CHECKLIST, MOODS, JOY_KINDS, schedule, locate, addDays, diffDays, todayISO, formatShort,
-  weekDates, weekStart, weekdayLabel, joyWeek, programMode,
+  weekDates, weekStart, weekdayLabel, joyWeek, programMode, formatLong,
 } from '../program.js';
+import { avgSeries, trendSummary, rateLabel, ADVICE } from '../trend.js';
 
-function trendChart(rows, start, settings, free = false) {
+function trendChart(rows, start, settings, free = false, tr = null, end = addDays(start, TOTAL_DAYS - 1)) {
   const W = 960;
   const H = 340;
-  const pad = { l: 48, r: 56, t: 28, b: 36 };
+  const pad = { l: 56, r: 64, t: 28, b: 50 };
   const iw = W - pad.l - pad.r;
   const ih = H - pad.t - pad.b;
-  const x = (date) => pad.l + (diffDays(date, start) / (TOTAL_DAYS - 1)) * iw;
+  const span = Math.max(1, diffDays(end, start));
+  const x = (date) => pad.l + (diffDays(date, start) / span) * iw;
+  rows = rows.filter((r) => r.date >= start && r.date <= end);
 
   const ws = rows.filter((r) => r.weight != null);
   const fs = rows.filter((r) => r.body_fat != null);
   const wVals = ws.map((r) => r.weight).concat(settings.goalWeight ?? [], settings.startWeight ?? []);
+  if (tr?.projection && !tr.projection.reached && settings.goalWeight) wVals.push(settings.goalWeight);
   if (!wVals.length) wVals.push(60);
   const wMin = Math.floor(Math.min(...wVals) - 1);
-  const wMax = Math.ceil(Math.max(...wVals) + 1);
+  // a range divisible by 4 so the 4 grid steps land on whole kilograms
+  const wMax = wMin + Math.ceil((Math.ceil(Math.max(...wVals) + 1) - wMin) / 4) * 4;
   const yW = (v) => pad.t + (1 - (v - wMin) / (wMax - wMin || 1)) * ih;
   const fVals = fs.map((r) => r.body_fat);
   const fMin = Math.floor(Math.min(...fVals, 100) - 1);
@@ -44,8 +49,20 @@ function trendChart(rows, start, settings, free = false) {
   };
   const wPts = ws.map((r) => [x(r.date), yW(r.weight)]);
   const fPts = fs.map((r) => [x(r.date), yF(r.body_fat)]);
-  const wPath = smooth(wPts);
-  const area = wPts.length > 1 ? `${wPath} L${wPts.at(-1)[0]},${pad.t + ih} L${wPts[0][0]},${pad.t + ih} Z` : '';
+  // The 7-day average is the main line; single weigh-ins are faint dots.
+  const aPts = avgSeries(ws).map((p) => [x(p.date), yW(p.avg)]);
+  const aPath = smooth(aPts);
+  const area = aPts.length > 1 ? `${aPath} L${aPts.at(-1)[0]},${pad.t + ih} L${aPts[0][0]},${pad.t + ih} Z` : '';
+  // Projection: dashed from today's average toward the goal, clipped to the chart.
+  let proj = '';
+  if (tr?.projection && !tr.projection.reached && aPts.length) {
+    const until = tr.projection.date < end ? tr.projection.date : end;
+    const ahead = diffDays(until, tr.ref);
+    if (ahead > 0) {
+      const v = tr.avg + (tr.rate / 7) * ahead;
+      proj = `<path d="M${x(tr.ref).toFixed(1)},${yW(tr.avg).toFixed(1)} L${x(until).toFixed(1)},${yW(v).toFixed(1)}" class="line proj"/>`;
+    }
+  }
 
   const bands = free ? '' : schedule(start)
     .map((p) => {
@@ -61,38 +78,57 @@ function trendChart(rows, start, settings, free = false) {
   const steps = 4;
   for (let i = 0; i <= steps; i++) {
     const v = wMin + ((wMax - wMin) * i) / steps;
-    ticks.push(`<g><line x1="${pad.l}" x2="${pad.l + iw}" y1="${yW(v)}" y2="${yW(v)}" class="grid"/><text x="${pad.l - 10}" y="${yW(v) + 4}" text-anchor="end" class="axis">${v.toFixed(0)}</text></g>`);
+    ticks.push(`<g><line x1="${pad.l}" x2="${pad.l + iw}" y1="${yW(v)}" y2="${yW(v)}" class="grid"/><text x="${pad.l - 10}" y="${yW(v) + 4}" text-anchor="end" class="axis">${v.toFixed(Number.isInteger((wMax - wMin) / steps) ? 0 : 1)}</text></g>`);
   }
   if (fs.length) {
     for (let i = 0; i <= steps; i++) {
       const v = fMin + ((fMax - fMin) * i) / steps;
-      ticks.push(`<text x="${pad.l + iw + 10}" y="${yF(v) + 4}" class="axis fat">${v.toFixed(0)}%</text>`);
+      ticks.push(`<text x="${pad.l + iw + 10}" y="${yF(v) + 4}" class="axis fat">${v.toFixed(fMax - fMin <= 8 ? 1 : 0)}%</text>`);
     }
   }
-  const xTicks = [0, 14, 28, 42, 56, 70, 83]
-    .map((d) => `<text x="${x(addDays(start, d))}" y="${H - 10}" text-anchor="middle" class="axis">${formatShort(addDays(start, d))}</text>`)
+  const xTicks = (free ? [0, 1, 2, 3, 4, 5, 6].map((i) => Math.round((i * span) / 6)) : [0, 14, 28, 42, 56, 70, 83])
+    .map((d) => `<text x="${x(addDays(start, d))}" y="${H - 8}" text-anchor="middle" class="axis">${formatShort(addDays(start, d))}</text>`)
     .join('');
 
   const goal = settings.goalWeight
     ? `<line x1="${pad.l}" x2="${pad.l + iw}" y1="${yW(settings.goalWeight)}" y2="${yW(settings.goalWeight)}" class="goal"/>
-       <text x="${pad.l + iw - 6}" y="${yW(settings.goalWeight) - 8}" text-anchor="end" class="goal-label">目標 ${settings.goalWeight} kg</text>`
+       <text x="${pad.l + iw - 6}" y="${yW(settings.goalWeight) + (tr?.avg != null && tr.avg > settings.goalWeight ? 26 : -10)}" text-anchor="end" class="goal-label">目標 ${settings.goalWeight} kg</text>`
     : '';
 
   const dots = ws
-    .map((r) => `<circle cx="${x(r.date)}" cy="${yW(r.weight)}" r="3.5" class="pt"><title>${r.date} · ${r.weight} kg</title></circle>`)
+    .map((r) => `<circle cx="${x(r.date)}" cy="${yW(r.weight)}" r="3" class="pt"><title>${r.date} · ${r.weight} kg</title></circle>`)
     .join('');
-  const last = wPts.at(-1);
+  const last = aPts.at(-1);
 
   return `
-  <svg class="trend" viewBox="0 0 ${W} ${H}" role="img" aria-label="體重與體脂趨勢圖">
+  <svg class="trend" viewBox="0 0 ${W} ${H}" role="img" aria-label="體重 7 天平均與體脂趨勢圖">
     <defs><linearGradient id="wfill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--ink)" stop-opacity=".16"/><stop offset="1" stop-color="var(--ink)" stop-opacity="0"/></linearGradient></defs>
     ${bands}${ticks.join('')}${xTicks}${goal}
     ${area ? `<path d="${area}" fill="url(#wfill)"/>` : ''}
     ${fPts.length > 1 ? `<path d="${smooth(fPts)}" class="line fat" pathLength="1"/>` : ''}
-    ${wPath ? `<path d="${wPath}" class="line weight" pathLength="1"/>` : ''}
     ${dots}
+    ${proj}
+    ${aPath ? `<path d="${aPath}" class="line weight" pathLength="1"/>` : ''}
     ${last ? `<circle cx="${last[0]}" cy="${last[1]}" r="7" class="pt-last"/>` : ''}
   </svg>`;
+}
+
+function trendStrip(tr) {
+  const p = tr.projection;
+  const projText = !tr.goal ? '<a href="#/settings">設定目標體重</a>'
+    : p?.reached ? '已到目標附近'
+      : p ? formatLong(p.date) : '—';
+  const projSub = !tr.goal ? '有目標才能估算'
+    : p?.reached ? `目標 ${tr.goal} kg`
+      : p ? `約 ${p.days < 60 ? `${p.days} 天` : `${Math.round(p.days / 7)} 週`}後 · 照目前速度`
+        : tr.rate === null ? '資料再多一點就能估算' : '照目前的方向還估不出來';
+  return `
+    <div class="trend-strip" id="trendStrip">
+      <div class="ts-item"><span class="stat-label">7 天平均</span><b>${tr.avg ?? '—'}<small>kg</small></b><span class="muted small">近 7 天量了 ${tr.count} 次</span></div>
+      <div class="ts-item"><span class="stat-label">每週變化</span><b class="${tr.advice}">${tr.rate === null ? '—' : `${rateLabel(tr.rate).replace(' kg / 週', '')}<small>kg / 週</small>`}</b><span class="muted small">${tr.ratePct === null ? '近 3 週的走勢' : `約體重的 ${Math.abs(tr.ratePct).toFixed(1)}%`}</span></div>
+      <div class="ts-item"><span class="stat-label">預計達標</span><b class="ts-date">${projText}</b><span class="muted small">${projSub}</span></div>
+      <p class="ts-advice">${ADVICE[tr.advice]}</p>
+    </div>`;
 }
 
 // ---------- 這週的快樂時刻 (Monday → Sunday; independent of the 84-day programme) ----------
@@ -176,7 +212,19 @@ export async function renderProgress(main, state) {
   const lastW = ws.at(-1)?.weight ?? null;
   const lost = firstW !== null && lastW !== null ? firstW - lastW : null;
   const fatDelta = fs.length > 1 ? fs.at(-1).body_fat - fs[0].body_fat : null;
-  const toGoal = s.goalWeight && lastW !== null ? lastW - s.goalWeight : null;
+  const tr = trendSummary(rows, { goal: s.goalWeight, asOf: end < today ? end : today });
+  // 自由記錄: fit the chart to the weigh-ins (at least 4 weeks) and leave room
+  // for up to 4 weeks of the projection.
+  let cStart = start;
+  let cEnd = end;
+  if (free) {
+    const firstDate = rows.find((r) => r.weight != null || r.body_fat != null)?.date ?? today;
+    cStart = firstDate < addDays(today, -27) ? firstDate : addDays(today, -27);
+    const pj = tr.projection && !tr.projection.reached ? diffDays(tr.projection.date, today) : 0;
+    cEnd = addDays(today, Math.max(0, Math.min(28, pj)));
+  }
+  const showProj = Boolean(tr.projection && !tr.projection.reached && tr.ref < cEnd);
+  const toGoal = s.goalWeight && tr.avg !== null ? tr.avg - s.goalWeight : null;
   const firstLogged = rows.map((r) => r.date).sort()[0];
   const elapsed = free
     ? (firstLogged ? Math.min(TOTAL_DAYS, diffDays(today, firstLogged) + 1) : 0)
@@ -219,7 +267,7 @@ export async function renderProgress(main, state) {
       <div class="big-stat">
         <span class="stat-label">距離目標</span>
         <span class="big-num"><b>${toGoal === null ? '—' : Math.max(toGoal, 0).toFixed(1)}</b><small>kg</small></span>
-        <span class="muted">${s.goalWeight ? `目標 ${s.goalWeight} kg` : '<a href="#/settings">設定目標體重</a>'}</span>
+        <span class="muted">${s.goalWeight ? `目標 ${s.goalWeight} kg · 以 7 天平均計` : '<a href="#/settings">設定目標體重</a>'}</span>
       </div>
       <div class="big-stat">
         <span class="stat-label">檢核達成率</span>
@@ -233,9 +281,10 @@ export async function renderProgress(main, state) {
     <div class="sheet chart-sheet" data-reveal>
       <header class="block-head inline">
         <div><p class="eyebrow">Trend</p><h2 class="h2">體重與體脂</h2></div>
-        <div class="chart-key"><span><i class="k weight"></i>體重 kg</span><span><i class="k fat"></i>體脂 %</span></div>
+        <div class="chart-key"><span><i class="k weight"></i>7 天平均</span><span><i class="k dot"></i>每次量的體重</span>${showProj ? '<span><i class="k proj"></i>照目前速度</span>' : ''}<span><i class="k fat"></i>體脂 %</span></div>
       </header>
-      ${ws.length || fs.length ? trendChart(rows, start, s, free) : `<div class="chart-empty">${icon.chart(32)}<p>在日誌裡填入體重、體脂，趨勢就會出現在這裡。</p><a class="btn btn-primary" href="#/day/${today}"><span>去記錄</span>${icon.arrow(18)}</a></div>`}
+      ${ws.length ? trendStrip(tr) : ''}
+      ${ws.length || fs.length ? trendChart(rows, cStart, s, free, tr, cEnd) : `<div class="chart-empty">${icon.chart(32)}<p>在日誌裡填入體重、體脂，趨勢就會出現在這裡。</p><a class="btn btn-primary" href="#/day/${today}"><span>去記錄</span>${icon.arrow(18)}</a></div>`}
     </div>
   </section>
 
