@@ -7,6 +7,7 @@ import { schedule, formatLong, programMode, TOTAL_DAYS } from '../program.js';
 import { navigate, refreshSettings } from '../app.js';
 import { normalizeProfile } from '../profile.js';
 import { profileSections, readProfile, bindProfileForm, saveProfile } from './profile-form.js';
+import { installHelpMarkup, bindInstallHelp, onInstallChange } from '../pwa.js';
 
 export async function renderSettings(main, state) {
   const s = state.settings;
@@ -50,6 +51,19 @@ export async function renderSettings(main, state) {
           <a class="btn btn-ghost" href="#/start">${icon.calendar(18)}<span>更改開始日</span></a>
           <button class="btn btn-ghost" type="button" id="toFreeBtn">${icon.leaf(18)}<span>改成自由記錄</span></button>
         </div>`}
+      </div>
+
+      <div class="sheet" data-reveal>
+        <header class="block-head"><p class="eyebrow">Batch stamp</p><h2 class="h2">批次壓日期</h2></header>
+        <p class="muted small">一次選好多張餐點照片，從你設定的日期開始，依序壓上日期和早餐／午餐／晚餐，再一次分享到群組。照片不會上傳，也不會存進日誌。</p>
+        <div class="btn-row"><a class="btn btn-ghost" href="batch.html">${icon.camera(18)}<span>打開批次壓日期</span></a></div>
+      </div>
+
+      <div class="sheet" id="installCard" data-reveal>
+        <header class="block-head"><p class="eyebrow">App</p><h2 class="h2">加到主畫面</h2></header>
+        <p class="muted small">像 App 一樣從主畫面一點就開、全螢幕使用，沒有網路也能記錄（照片估熱量除外）。</p>
+        <div class="install-help" id="installHelp"></div>
+        <p class="muted small">iPhone 上，從主畫面開啟還能避免 Safari 在一段時間沒用後自動清掉網站資料。資料一樣只存在這台裝置，記得偶爾匯出備份。</p>
       </div>
 
       <form class="sheet ai-settings" id="aiForm" data-reveal autocomplete="off">
@@ -108,6 +122,11 @@ export async function renderSettings(main, state) {
     }
   });
 
+
+  const paintInstall = () => { $('#installHelp', main).innerHTML = installHelpMarkup(); };
+  paintInstall();
+  bindInstallHelp($('#installHelp', main), paintInstall);
+  const offInstall = onInstallChange(() => (main.contains($('#installHelp', main)) ? paintInstall() : offInstall()));
 
   const paintAi = () => {
     const k = ai.key();

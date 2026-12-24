@@ -116,6 +116,7 @@ function friendly(err, Anthropic) {
  */
 export async function estimateMeal({ blobs, mealLabel, note }) {
   if (!ai.ready()) throw new Error('尚未設定 API 金鑰');
+  if (navigator.onLine === false) throw new Error('目前離線，連上網路後再估算。照片已經存好了。');
   const Anthropic = await loadSdk();
   const model = ai.model();
   const client = new Anthropic({

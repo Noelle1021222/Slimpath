@@ -10,6 +10,7 @@ import { renderCalendar } from './views/calendar.js';
 import { renderDay } from './views/day.js';
 import { renderProgress } from './views/progress.js';
 import { renderSettings } from './views/settings.js';
+import { initPwa } from './pwa.js';
 
 export const state = { settings: {}, session: null, recovering: false, ready: false, authNotice: null };
 
@@ -150,3 +151,4 @@ function boot() {
 }
 
 boot();
+initPwa();

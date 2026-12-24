@@ -11,6 +11,7 @@ import {
   JOY_KINDS, normalizeFood,
 } from '../program.js';
 import { normalizeProfile, mealKcal, foodsOf, matchAvoid, avoidCounts } from '../profile.js';
+import { trendSummary, rateLabel } from '../trend.js';
 import {
   overviewMarkup, foodListMarkup, weekAvoidCounts, foodDialogMarkup, openFoodEditor, guessMeal, weekOf,
   reminderStore, nextReminder, stressDialogMarkup, runStress, pendingStress,
@@ -304,6 +305,8 @@ export async function renderDay(main, state, date) {
     ? avoidCounts((await api.foodsRange(wFrom, wTo).catch(() => [])).filter((r) => r.date !== date), prof.avoid)
     : {};
   const isToday = date === todayISO();
+  // Earlier weigh-ins for the 7-day average shown under the weight field.
+  const pastWeights = (await api.entries(addDays(date, -27), addDays(date, -1)).catch(() => [])).filter((r) => r.weight != null);
   const waterGoal = () => waterGoalMl(entry.weight !== '' && entry.weight !== null ? entry.weight : baseWeight);
   const glassCount = () => Math.max(8, Math.ceil(waterGoal() / 250));
   const glassesMarkup = () => Array.from({ length: glassCount() }, (_, i) => `<button type="button" class="unit" role="radio" data-action="unit" data-field="water" data-value="${i + 1}" aria-label="${i + 1} 杯">${glass(i + 1, 'w')}</button>`).join('');
@@ -369,6 +372,7 @@ export async function renderDay(main, state, date) {
           <h2 class="h2" id="mealsTitle">三餐紀錄</h2>
           <p class="kcal-total" id="kcalTotal"></p>
           <button type="button" class="chip dl-all" id="dlAll" data-action="photo-dl-all" hidden>${icon.download(16)}<span></span></button>
+          <a class="chip dl-all" href="batch.html">${icon.camera(16)}<span>一次壓多天的照片</span></a>
         </header>
         <div class="meals" id="meals">
           ${MEALS.map((m) => mealMarkup(m, entry.meals[m.id], photos, { showStarch: isStable })).join('')}
@@ -436,6 +440,7 @@ export async function renderDay(main, state, date) {
               </span>
             </label>`).join('')}
         </div>
+        <p class="weight-hint" id="weightHint" aria-live="polite" hidden></p>
       </section>
 
       <section class="block">
@@ -968,6 +973,24 @@ export async function renderDay(main, state, date) {
     if (e.target.id === 'lightbox') e.target.close();
   });
 
+  const paintWeightHint = () => {
+    const box = $('#weightHint', main);
+    if (!box) return;
+    const w = entry.weight === '' || entry.weight == null ? null : Number(entry.weight);
+    const rows = w > 0 ? [...pastWeights, { date, weight: w }] : pastWeights;
+    const tr = trendSummary(rows, { goal: state.settings.goalWeight, asOf: date });
+    // Only talk about an average that includes the last 7 days.
+    if (!tr.last || tr.last.date < addDays(date, -6) || (w > 0 && tr.count < 2)) { box.hidden = true; return; }
+    const diff = w > 0 ? w - tr.avg : 0;
+    const note = !(w > 0) ? '記下今天的體重，趨勢就會更新。'
+      : diff >= 0.5 ? '今天比平均高一點，多半是水分或鹽分，看平均就好。'
+        : diff <= -0.5 ? '比平均低一些，繼續保持。'
+          : '和平均差不多，很穩。';
+    box.innerHTML = `${icon.chart(16)}<span>${w > 0 ? '' : '最近'}7 天平均 <b>${tr.avg}</b> kg${tr.rate !== null ? ` · 每週 ${rateLabel(tr.rate).replace(' / 週', '')}` : ''}。${note}</span><a href="#/progress">看趨勢</a>`;
+    box.hidden = false;
+  };
+  paintWeightHint();
+
   main.oninput = (e) => {
     const el = e.target;
     if (el.id === 'datePick') return;
@@ -985,6 +1008,7 @@ export async function renderDay(main, state, date) {
     }
     if (el.dataset.field) {
       entry[el.dataset.field] = el.value;
+      if (el.dataset.field === 'weight') paintWeightHint();
       return changed();
     }
   };

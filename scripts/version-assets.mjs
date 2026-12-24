@@ -1,5 +1,6 @@
 // Deploy step: add ?v=<version> to every local CSS/JS reference so a new deploy
-// is never mixed with files a browser cached from the previous one.
+// is never mixed with files a browser cached from the previous one. The service
+// worker's __BUILD__ token gets the same version, so each deploy gets a fresh cache.
 // Usage: node scripts/version-assets.mjs <dir> <version>
 import { readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -15,7 +16,9 @@ for (const file of files(dir)) {
   const src = readFileSync(file, 'utf8');
   const out = file.endsWith('.html')
     ? src.replace(/(src|href)="((?:js|css|vendor)\/[^"?]+\.(?:js|css))"/g, `$1="$2?v=${v}"`)
-    : src.replace(/(\bfrom\s*|\bimport\s*\(\s*)(['"])(\.{1,2}\/[^'"?]+\.js)\2/g, `$1$2$3?v=${v}$2`);
+    : src
+      .replace(/(\bfrom\s*|\bimport\s*\(\s*)(['"])(\.{1,2}\/[^'"?]+\.js)\2/g, `$1$2$3?v=${v}$2`)
+      .replaceAll('__BUILD__', v); // service worker cache name
   if (out !== src) {
     writeFileSync(file, out);
     changed++;
