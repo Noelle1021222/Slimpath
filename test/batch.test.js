@@ -27,3 +27,16 @@ test('a fixed photo restarts the sequence; a snack takes no slot', () => {
 test('single meal per day: one photo per day', () => {
   assert.deepEqual(run(3, { start: '2026-02-27', first: 'dinner', meals: ['dinner'] }), ['02-27 dinner', '02-28 dinner', '03-01 dinner']);
 });
+
+test('"same meal" photos copy the previous label and take no slot', () => {
+  const opts = { start: '2026-12-01', first: 'lunch', meals: ['lunch', 'dinner'] };
+  const items = [{}, { same: true }, {}, {}, { same: true }, { same: true }, {}];
+  const out = assign(items, opts).map((it) => `${it.date.slice(5)} ${it.meal}`);
+  assert.deepEqual(out, ['12-01 lunch', '12-01 lunch', '12-01 dinner', '12-02 lunch', '12-02 lunch', '12-02 lunch', '12-02 dinner']);
+  // "same" on the first photo is ignored; a hand-fixed photo wins over "same"
+  assert.deepEqual(assign([{ same: true }, { same: true, fix: { date: '2026-12-05', meal: 'dinner' } }, {}], opts).map((it) => `${it.date.slice(5)} ${it.meal}`),
+    ['12-01 lunch', '12-05 dinner', '12-06 lunch']);
+  // same after a fixed photo copies the fixed label
+  assert.deepEqual(assign([{ fix: { date: '2026-12-03', meal: 'dinner' } }, { same: true }, {}], opts).map((it) => `${it.date.slice(5)} ${it.meal}`),
+    ['12-03 dinner', '12-03 dinner', '12-04 lunch']);
+});

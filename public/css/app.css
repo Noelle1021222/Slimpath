@@ -1364,13 +1364,18 @@ body.no-program .install-tip { bottom: calc(14px + env(safe-area-inset-bottom));
 .batch-photos { display: grid; gap: 12px; }
 .bt-pick { display: flex; gap: 10px; flex-wrap: wrap; }
 .bt-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
-.bt-item { display: grid; gap: 6px; }
+.bt-item { display: grid; gap: 6px; align-content: start; }
 .bt-thumb { position: relative; display: block; padding: 0; border: 0; border-radius: var(--r-sm); overflow: hidden; background: var(--card-2); box-shadow: var(--shadow); cursor: pointer; aspect-ratio: 1; }
 .bt-thumb canvas { width: 100%; height: 100%; object-fit: cover; object-position: top left; display: block; }
 .bt-thumb:focus-visible { outline: 3px solid var(--pen); outline-offset: 2px; }
 .bt-n { position: absolute; right: 8px; bottom: 8px; min-width: 26px; height: 26px; padding: 0 7px; display: grid; place-items: center; border-radius: 999px; background: rgba(17, 20, 27, 0.72); color: #fff; font: 700 13px var(--sans); }
 .bt-fix { position: absolute; left: 8px; bottom: 8px; padding: 3px 9px; border-radius: 999px; background: var(--pen); color: #fff; font: 500 12px var(--sans); }
 .bt-ctrl { display: flex; align-items: center; gap: 2px; }
+.bt-fix.is-same { background: var(--good); }
+.bt-same { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line); font-size: 14px; color: var(--ink-2); cursor: pointer; transition: all 0.25s var(--ease); }
+.bt-same input { width: 18px; height: 18px; margin: 0; accent-color: var(--good); flex: none; }
+.bt-same:has(input:checked) { border-color: color-mix(in oklab, var(--good) 45%, transparent); background: color-mix(in oklab, var(--good) 10%, var(--card)); color: var(--ink); font-weight: 500; }
+.bt-same:has(input:focus-visible) { outline: 2px solid var(--pen); outline-offset: 2px; }
 .bt-cap { flex: 1; min-width: 0; font-size: 13px; font-weight: 500; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bt-ctrl .icon-btn { width: 36px; height: 36px; }
 .bt-ctrl .icon-btn[disabled] { opacity: 0.25; pointer-events: none; }
