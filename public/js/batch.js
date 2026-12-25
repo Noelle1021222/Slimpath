@@ -5,7 +5,7 @@ import { $, $$, esc, toast } from './ui.js';
 import { icon } from './icons.js';
 import { todayISO, formatShort } from './program.js';
 import { MEALS, ALL_MEALS, labelOf, assign } from './batch-order.js';
-import { LABEL_COLORS, LABEL_BGS, NO_BG, DEFAULT_LABEL_COLOR, contrast, textFor, stampText, decodeImage, renderStamped, stampToBlob, saveFiles } from './stamp.js';
+import { LABEL_COLORS, LABEL_BGS, NO_BG, DEFAULT_LABEL_COLOR, contrast, textFor, stampText, decodeImage, renderStamped, saveFiles } from './stamp.js';
 
 const PREFS_KEY = 'slimpath.batch';
 const THUMB = 560;
@@ -167,6 +167,11 @@ function repaintThumbs() {
   $$('.bt-item').forEach((li, i) => drawItem(li, state.items[i]));
 }
 
+// Safari keeps canvas memory until a canvas is shrunk to 0×0.
+function freeThumb(it) {
+  if (it.thumb) it.thumb.width = it.thumb.height = 0;
+}
+
 async function addFiles(files) {
   const btn = $('.bt-pick .file-btn span');
   const label = btn.textContent;
@@ -176,7 +181,14 @@ async function addFiles(files) {
     try {
       const full = await decodeImage(files[i]);
       const s = Math.min(1, THUMB / Math.max(full.width, full.height));
-      const thumb = await createImageBitmap(full, { resizeWidth: Math.max(1, Math.round(full.width * s)), resizeHeight: Math.max(1, Math.round(full.height * s)), resizeQuality: 'high' });
+      // Draw the preview on a small canvas: iPhone Safari ignores createImageBitmap's
+      // resize options and gives back a blank image.
+      const thumb = document.createElement('canvas');
+      thumb.width = Math.max(1, Math.round(full.width * s));
+      thumb.height = Math.max(1, Math.round(full.height * s));
+      const tctx = thumb.getContext('2d');
+      tctx.imageSmoothingQuality = 'high';
+      tctx.drawImage(full, 0, 0, thumb.width, thumb.height);
       full.close?.();
       state.items.push({ id: nextId++, file: files[i], thumb, fix: null });
     } catch {
@@ -221,14 +233,17 @@ async function run() {
   go.disabled = true;
   const span = $('span', go);
   const files = [];
+  // One canvas for every photo: iPhone Safari runs out of canvas memory if each gets its own.
+  const work = document.createElement('canvas');
   try {
     await document.fonts?.load('700 40px "Noto Sans TC"', '0123456789.（）一二三四五六日早午晚餐點心').catch(() => {});
     for (let i = 0; i < state.items.length; i++) {
       span.textContent = `處理中 ${i + 1}/${state.items.length}`;
       const it = state.items[i];
       const bmp = await decodeImage(it.file);
-      const blob = await stampToBlob(bmp, textOf(it), style());
+      renderStamped(bmp, textOf(it), style(), { canvas: work });
       bmp.close?.();
+      const blob = await new Promise((res, rej) => work.toBlob((b) => (b ? res(b) : rej(new Error('圖片處理失敗'))), 'image/jpeg', 0.88));
       // ASCII file names: some browsers drop non-ASCII download names
       files.push(new File([blob], `${it.date}_${String(i + 1).padStart(2, '0')}_${it.meal}.jpg`, { type: 'image/jpeg' }));
     }
@@ -238,6 +253,8 @@ async function run() {
     span.textContent = '壓上日期';
     state.busy = false;
     return;
+  } finally {
+    work.width = work.height = 0;
   }
   state.busy = false;
   showResults(files);
@@ -253,7 +270,7 @@ function showResults(files) {
   $('#btBack').onclick = () => { dropResults(); renderSetup(true); };
   $('#btNew').onclick = () => {
     dropResults();
-    state.items.forEach((it) => it.thumb.close?.());
+    state.items.forEach(freeThumb);
     state.items = [];
     renderSetup();
   };
@@ -314,7 +331,7 @@ function renderSetup(keep = false) {
   });
   $('#btClear').addEventListener('click', () => {
     if (!confirm('清空所有已選的照片？')) return;
-    state.items.forEach((it) => it.thumb.close?.());
+    state.items.forEach(freeThumb);
     state.items = [];
     paintList();
   });
@@ -333,7 +350,7 @@ function renderSetup(keep = false) {
     }
     if (act === 'edit') return openEdit(state.items[i]);
     if (act === 'del') {
-      state.items[i].thumb.close?.();
+      freeThumb(state.items[i]);
       state.items.splice(i, 1);
     }
     if (act === 'left' && i > 0) [state.items[i - 1], state.items[i]] = [state.items[i], state.items[i - 1]];

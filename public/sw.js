@@ -43,7 +43,9 @@ self.addEventListener('message', (event) => {
 async function networkFirst(request, key = request) {
   const cache = await caches.open(CACHE);
   try {
-    const res = await fetch(request);
+    // Pages: skip the browser's HTTP cache (GitHub Pages allows 10 minutes) so a
+    // new deploy shows up on the next open; the server answers 304 when unchanged.
+    const res = await (request.mode === 'navigate' ? fetch(request.url, { cache: 'no-cache', credentials: 'same-origin' }) : fetch(request));
     if (res.ok) cache.put(key, res.clone());
     return res;
   } catch (err) {
