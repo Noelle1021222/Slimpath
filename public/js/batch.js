@@ -77,7 +77,7 @@ function setupMarkup() {
       <label class="btn btn-primary file-btn"><input type="file" accept="image/*" multiple id="btFiles" />${icon.camera(18)}<span>依序選照片</span></label>
       <button type="button" class="btn btn-ghost" id="btClear" hidden>清空重來</button>
     </div>
-    <p class="muted small">依照你點選的順序排列。某一張不對（例如同一餐拍了兩張、或某餐沒拍），點那張照片改掉，後面會自動接著排。</p>
+    <p class="muted small">依照你點選的順序排列。同一餐拍了兩張以上，在第二張勾「<b>跟上一張同一餐</b>」；某餐沒拍或日期不對，點那張照片修改。後面都會自動接著排。</p>
     <ol class="bt-list" id="btList"></ol>
   </section>
 
@@ -142,7 +142,7 @@ function paintList() {
   list.innerHTML = state.items.map((it, i) => `
     <li class="bt-item" data-id="${it.id}">
       <button type="button" class="bt-thumb" data-act="edit" aria-label="第 ${i + 1} 張，${esc(textOf(it))}，點一下修改">
-        <canvas></canvas><span class="bt-n">${i + 1}</span>${it.fix ? '<span class="bt-fix">手動</span>' : ''}
+        <canvas></canvas><span class="bt-n">${i + 1}</span>${it.fix ? '<span class="bt-fix">手動</span>' : i > 0 && it.same ? '<span class="bt-fix is-same">同一餐</span>' : ''}
       </button>
       <div class="bt-ctrl">
         <span class="bt-cap">${esc(shortOf(it))}</span>
@@ -150,6 +150,7 @@ function paintList() {
         <button type="button" class="icon-btn subtle" data-act="right" aria-label="往後移" ${i === state.items.length - 1 ? 'disabled' : ''}>${icon.right(16)}</button>
         <button type="button" class="icon-btn subtle" data-act="del" aria-label="移除這張">${icon.close(16)}</button>
       </div>
+      ${i > 0 ? `<label class="bt-same"><input type="checkbox" data-act="same" ${it.same && !it.fix ? 'checked' : ''} /><span>跟上一張同一餐</span></label>` : ''}
     </li>`).join('');
   $$('.bt-item', list).forEach((li, i) => drawItem(li, state.items[i]));
   const n = state.items.length;
@@ -201,6 +202,7 @@ function openEdit(it) {
     e.preventDefault();
     if (!form.date.value) return form.date.reportValidity();
     it.fix = { date: form.date.value, meal: form.meal.value };
+    it.same = false;
     dlg.close();
     paintList();
   };
@@ -322,6 +324,13 @@ function renderSetup(keep = false) {
     const id = Number(btn.closest('.bt-item').dataset.id);
     const i = state.items.findIndex((it) => it.id === id);
     const act = btn.dataset.act;
+    if (act === 'same') {
+      state.items[i].same = btn.checked;
+      if (btn.checked) state.items[i].fix = null;
+      paintList();
+      $(`.bt-item[data-id="${id}"] [data-act="same"]`)?.focus();
+      return;
+    }
     if (act === 'edit') return openEdit(state.items[i]);
     if (act === 'del') {
       state.items[i].thumb.close?.();
