@@ -832,7 +832,13 @@ export async function renderDay(main, state, date) {
   /** Open the editor; on save, replace `replaceIds` with the edited rows. Resolves true when saved. */
   async function editFoods({ meal, rows, replaceIds = [], ref = '', ...opts }) {
     const todayCount = (name) => entry.foods.filter((f) => !replaceIds.includes(f.id) && matchAvoid(f.name, prof.avoid)?.name === name).length;
-    const res = await openFoodEditor(main, { meal, rows, prof, weekCount: (name) => (otherDays[name] || 0) + todayCount(name), ...opts });
+    // Foods from the last 90 days (newest first), so 「你記過」 suggestions use the user's own numbers.
+    const history = async () => {
+      const days = await api.foodsRange(addDays(date, -90), date);
+      const earlier = days.filter((d) => d.date !== date).sort((a, b) => (a.date < b.date ? 1 : -1));
+      return [...entry.foods, ...earlier.flatMap((d) => d.foods || [])];
+    };
+    const res = await openFoodEditor(main, { meal, rows, prof, history, weekCount: (name) => (otherDays[name] || 0) + todayCount(name), ...opts });
     if (!res) return false;
     const now = new Date().toISOString();
     const old = new Map(entry.foods.map((f) => [f.id, f]));

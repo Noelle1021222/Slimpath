@@ -179,3 +179,102 @@ export async function estimateMeal({ blobs, mealLabel, note }) {
     at: new Date().toISOString(),
   };
 }
+
+// ---------- text lookup: 「榛果可可 一份」 → items with kcal and protein ----------
+
+const TEXT_SCHEMA = {
+  type: 'object',
+  properties: {
+    items: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          name: { type: 'string', description: '品項名稱，有品牌就寫品牌，例如「85度C 榛果可可」' },
+          portion: { type: 'string', description: '估算用的份量，例如「中杯 500ml、全糖」「一碗約 200g」' },
+          kcal: { type: 'integer' },
+          protein_g: { type: 'integer' },
+        },
+        required: ['name', 'portion', 'kcal', 'protein_g'],
+        additionalProperties: false,
+      },
+    },
+    note: { type: 'string', description: '一句話說明估算的假設（繁體中文，40 字內），例如甜度、杯型' },
+  },
+  required: ['items', 'note'],
+  additionalProperties: false,
+};
+
+const TEXT_SYSTEM = `你是台灣的營養師助理。使用者用文字描述吃了或喝了什麼，請找出最接近的品項，估算熱量和蛋白質。
+- 一句話裡可能有好幾樣，例如「雞腿便當加無糖豆漿」，每一樣是 items 的一項。
+- 有寫數量就照數量算（「兩顆」「半碗」）；沒寫就是一份常見份量（飲料以中杯計，台灣手搖飲中杯約 500ml）。
+- 有寫品牌或店家（例如 85度C、星巴克、路易莎、全家、7-11、麥當勞），以你記得的該品牌常見數值為準；不確定就依常見做法估算，並在 note 說明假設。
+- 沒寫甜度或奶類的飲料，以店家預設（通常全糖、全脂鮮奶）估算，並在 note 說明。
+- 數字取最佳估計的整數。全部使用繁體中文。`;
+
+const CACHE_KEY = 'slimpath.textEstimates';
+
+function cacheGet(q) {
+  try { return JSON.parse(localStorage.getItem(CACHE_KEY) || '{}')[q] || null; } catch { return null; }
+}
+function cachePut(q, v) {
+  try {
+    const all = JSON.parse(localStorage.getItem(CACHE_KEY) || '{}');
+    all[q] = v;
+    const keys = Object.keys(all);
+    for (const k of keys.slice(0, Math.max(0, keys.length - 200))) delete all[k]; // keep the newest 200
+    localStorage.setItem(CACHE_KEY, JSON.stringify(all));
+  } catch { /* storage full or blocked: just skip the cache */ }
+}
+
+/**
+ * Look up foods described in words. Resolves to { items: [{ name, portion, kcal, protein }], note, model, at }.
+ * The same text asked again is answered from this device's cache (no API call).
+ */
+export async function estimateText(text) {
+  const query = String(text || '').trim().slice(0, 200);
+  if (!query) throw new Error('先輸入吃了什麼');
+  const cacheKey = `${ai.model()}|${query.replace(/\s+/g, ' ')}`;
+  const hit = cacheGet(cacheKey);
+  if (hit) return { ...hit, cached: true };
+  if (!ai.ready()) throw new Error('尚未設定 API 金鑰');
+  if (navigator.onLine === false) throw new Error('目前離線，連上網路後再查。');
+  const Anthropic = await loadSdk();
+  const model = ai.model();
+  const client = new Anthropic({ apiKey: ai.key(), dangerouslyAllowBrowser: true, maxRetries: 1, timeout: 60_000 });
+  const isOpus = model === 'claude-opus-5-5';
+  let res;
+  try {
+    res = await client.beta.messages.create({
+      model,
+      max_tokens: 4000,
+      system: TEXT_SYSTEM,
+      output_config: { effort: 'low', format: { type: 'json_schema', schema: TEXT_SCHEMA } },
+      ...(isOpus ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } : {}),
+      messages: [{ role: 'user', content: query }],
+    });
+  } catch (err) {
+    throw new Error(friendly(err, Anthropic));
+  }
+  if (res.stop_reason === 'refusal') throw new Error('這次沒辦法估算，換個說法再試試。');
+  if (res.stop_reason === 'max_tokens') throw new Error('回覆被截斷了，請再試一次。');
+  let out;
+  try {
+    out = JSON.parse(res.content.find((b) => b.type === 'text')?.text ?? '');
+  } catch {
+    throw new Error('回覆格式不完整，請再試一次。');
+  }
+  const result = {
+    items: (Array.isArray(out.items) ? out.items.slice(0, 10) : []).map((it) => ({
+      name: String(it?.name || '').slice(0, 60),
+      portion: String(it?.portion || '').slice(0, 40),
+      kcal: Math.max(0, Math.round(Number(it?.kcal) || 0)),
+      protein: Math.max(0, Math.round(Number(it?.protein_g) || 0)),
+    })).filter((it) => it.name),
+    note: String(out.note || '').slice(0, 80),
+    model: res.model,
+    at: new Date().toISOString(),
+  };
+  if (result.items.length) cachePut(cacheKey, result);
+  return result;
+}

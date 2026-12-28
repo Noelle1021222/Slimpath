@@ -4,6 +4,8 @@ import { $, $$, esc } from '../ui.js';
 import { icon } from '../icons.js';
 import { FOOD_MEALS, dayTotals, hasGoals, matchAvoid, dueReminders, reminderText, foodsOf } from '../profile.js';
 import { addDays, parseISO } from '../program.js';
+import { ai, estimateText } from '../ai.js';
+import { searchFoods, scaleFood } from '../food-db.js';
 
 export const FOOD_LABEL = Object.fromEntries(FOOD_MEALS.map((m) => [m.id, m.label]));
 const fmt = (n) => Math.round(n).toLocaleString();
@@ -136,6 +138,15 @@ export const foodDialogMarkup = () => `
       <div class="meal-pick" role="radiogroup" aria-label="餐別">
         ${FOOD_MEALS.map((m) => `<label class="choice"><input type="radio" name="fmeal" value="${m.id}" /><span>${m.label}</span></label>`).join('')}
       </div>
+      <div class="food-lookup">
+        <label class="field-label" for="foodQuery">用文字找熱量</label>
+        <div class="lookup-row">
+          <input class="input" id="foodQuery" type="search" placeholder="例如：榛果可可 一杯、雞腿便當" enterkeyhint="search" autocomplete="off" maxlength="200" />
+          <button type="button" class="btn btn-primary btn-sm" data-fd="lookup">${icon.sparkle(16)}<span>查熱量</span></button>
+        </div>
+        <ul class="lookup-hits" id="foodHits" hidden></ul>
+        <p class="lookup-note" id="foodLookupNote" hidden></p>
+      </div>
       <ul class="food-rows" id="foodRows"></ul>
       <button type="button" class="chip" data-fd="add">${icon.plus(16)}<span>再加一項</span></button>
       <p class="food-sum" id="foodSum"></p>
@@ -164,7 +175,7 @@ const rowMarkup = (f) => `
  * Open the editor. Resolves to { meal, rows } on save (rows may be empty = remove all) or null.
  * `weekCount(name)` gives this week's count of an avoid item, not counting the rows being edited.
  */
-export function openFoodEditor(root, { meal, rows, title = '記一筆', note = '', saveLabel = '記錄', prof, weekCount }) {
+export function openFoodEditor(root, { meal, rows, title = '記一筆', note = '', saveLabel = '記錄', prof, weekCount, history }) {
   const dlg = $('#foodDlg', root);
   const form = $('#foodForm', dlg);
   const list = $('#foodRows', dlg);
@@ -174,6 +185,70 @@ export function openFoodEditor(root, { meal, rows, title = '記一筆', note = '
   $('#foodSave', dlg).textContent = saveLabel;
   $$('input[name="fmeal"]', dlg).forEach((r) => { r.checked = r.value === meal; });
   list.innerHTML = (rows.length ? rows : [{}]).map(rowMarkup).join('');
+
+  // ----- text lookup: own past entries + common foods instantly, Claude for the rest -----
+  const query = $('#foodQuery', dlg);
+  const hitsBox = $('#foodHits', dlg);
+  const lookNote = $('#foodLookupNote', dlg);
+  const lookBtn = $('[data-fd="lookup"]', dlg);
+  let past = [];
+  let hits = [];
+  let busy = false;
+  query.value = '';
+  hitsBox.hidden = true;
+  lookNote.hidden = true;
+  const setNote = (html) => { lookNote.innerHTML = html; lookNote.hidden = !html; };
+  function showHits() {
+    hits = searchFoods(query.value, past).map((f) => scaleFood(f, query.value));
+    hitsBox.innerHTML = hits.map((f, i) => `
+      <li><button type="button" class="lookup-hit" data-fd="pick" data-i="${i}">
+        <span class="hit-name">${esc(f.name)}<small>${esc(f.portion || '')}</small></span>
+        <span class="hit-num"><b>${fmt(f.kcal)}</b> kcal${f.protein === '' ? '' : ` · 蛋白質 ${fmt(f.protein)} g`}</span>
+        <span class="hit-src ${f.from}">${f.from === 'mine' ? '你記過' : '常見份量'}</span>
+      </button></li>`).join('');
+    hitsBox.hidden = !hits.length;
+  }
+  Promise.resolve(history?.()).then((h) => { past = Array.isArray(h) ? h : []; if (query.value) showHits(); }).catch(() => {});
+  // Put looked-up foods into the rows: fill an empty row first, otherwise append.
+  function addRows(items, source) {
+    for (const it of items) {
+      const blank = $$('.food-row', list).find((li) => !$('[name="name"]', li).value.trim() && !$('[name="kcal"]', li).value);
+      const html = rowMarkup({ name: it.name, portion: it.portion, kcal: it.kcal, protein: it.protein, source });
+      if (blank) blank.outerHTML = html;
+      else list.insertAdjacentHTML('beforeend', html);
+    }
+    query.value = '';
+    hitsBox.hidden = true;
+    paint();
+  }
+  async function lookup() {
+    const text = query.value.trim();
+    if (!text || busy) return;
+    if (!ai.ready()) {
+      setNote(hits.length
+        ? '從上面的清單點一個就會填進去。想讓清單裡沒有的也能估算，到<a href="#/settings">設定</a>貼上 Claude API 金鑰。'
+        : '常見清單裡找不到。可以直接在下面填數字，或到<a href="#/settings">設定</a>貼上 Claude API 金鑰，讓它幫你估算。');
+      return;
+    }
+    busy = true;
+    lookBtn.disabled = true;
+    $('span', lookBtn).textContent = '查詢中…';
+    setNote('');
+    try {
+      const res = await estimateText(text);
+      if (!res.items.length) setNote('找不到對應的食物，換個說法再試試。');
+      else {
+        addRows(res.items, 'ai');
+        setNote(`${icon.sparkle(14)}<span>Claude 估算${res.note ? `：${esc(res.note)}` : ''}。數字可以直接改。</span>`);
+      }
+    } catch (err) {
+      setNote(esc(err.message || '查詢失敗'));
+    } finally {
+      busy = false;
+      lookBtn.disabled = false;
+      $('span', lookBtn).textContent = '查熱量';
+    }
+  }
 
   const read = () => $$('.food-row', list).map((li) => ({
     id: li.dataset.id || undefined,
@@ -207,14 +282,27 @@ export function openFoodEditor(root, { meal, rows, title = '記一筆', note = '
 
   return new Promise((resolve) => {
     const done = (value) => {
-      form.oninput = form.onclick = form.onsubmit = dlg.oncancel = dlg.onclick = null;
+      form.oninput = form.onclick = form.onsubmit = dlg.oncancel = dlg.onclick = query.onkeydown = null;
       if (dlg.open) dlg.close();
       resolve(value);
     };
-    form.oninput = paint;
+    form.oninput = (e) => {
+      if (e.target === query) { showHits(); setNote(''); return; }
+      paint();
+    };
+    query.onkeydown = (e) => {
+      if (e.key !== 'Enter' || e.isComposing) return; // Enter picks a 注音 candidate while composing
+      e.preventDefault(); // don't submit the whole form
+      lookup();
+    };
     form.onclick = (e) => {
       const act = e.target.closest('[data-fd]')?.dataset.fd;
       if (act === 'cancel') done(null);
+      if (act === 'lookup') lookup();
+      if (act === 'pick') {
+        const f = hits[Number(e.target.closest('[data-fd]').dataset.i)];
+        if (f) addRows([{ name: f.name, portion: f.portion, kcal: f.kcal, protein: f.protein }], 'manual');
+      }
       if (act === 'add') {
         list.insertAdjacentHTML('beforeend', rowMarkup({}));
         $('.food-row:last-child [name="name"]', list).focus();
