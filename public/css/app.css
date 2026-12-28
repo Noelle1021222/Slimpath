@@ -1402,3 +1402,25 @@ body.no-program .install-tip { bottom: calc(14px + env(safe-area-inset-bottom));
   .bt-list { grid-template-columns: 1fr 1fr; gap: 12px; }
   .batch-page .brand-sub { display: inline; }
 }
+
+/* ---------- 用文字找熱量 (food editor) ---------- */
+.food-lookup { display: grid; gap: 8px; padding: 12px; border-radius: var(--r-sm); background: var(--card-2); border: 1px solid var(--line-2); }
+.lookup-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.lookup-row .btn { min-height: 44px; }
+.lookup-hits { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.lookup-hit {
+  width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'name src' 'num src';
+  gap: 2px 10px; align-items: center; text-align: left; padding: 10px 12px; border-radius: 12px;
+  border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; transition: border-color 0.2s, transform 0.2s var(--spring);
+}
+.lookup-hit:hover, .lookup-hit:focus-visible { border-color: var(--pen); }
+.lookup-hit:active { transform: scale(0.98); }
+.hit-name { grid-area: name; font-weight: 500; font-size: 15px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hit-name small { margin-left: 8px; font-weight: 400; font-size: 13px; color: var(--ink-3); }
+.hit-num { grid-area: num; font-size: 13px; color: var(--ink-2); }
+.hit-num b { font: 400 18px/1 var(--latin); color: var(--ink); }
+.hit-src { grid-area: src; padding: 3px 9px; border-radius: 999px; font-size: 12px; background: var(--line-2); color: var(--ink-2); white-space: nowrap; }
+.hit-src.mine { background: color-mix(in oklab, var(--good) 14%, var(--card)); color: var(--good); font-weight: 500; }
+.lookup-note { display: flex; gap: 6px; align-items: flex-start; margin: 0; font-size: 13px; line-height: 1.6; color: var(--ink-2); }
+.lookup-note svg { flex: none; margin-top: 3px; color: var(--pen); }
+.lookup-note a { color: var(--pen); }
